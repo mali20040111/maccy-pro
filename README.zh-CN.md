@@ -39,7 +39,13 @@
 | `⌘⌥⇧⌫` | 清空全部历史（含置顶） |
 | `Esc` | 退出多选 → 清空搜索 → 重置筛选 → 关闭面板 |
 
-## 编译与安装
+## 下载或从源码编译安装
+
+### 直接下载可执行文件（macOS 14+，Apple Silicon）
+
+前往 [GitHub Releases](https://github.com/mali20040111/maccy-pro/releases/latest) 下载 `Maccy.app.zip`，解压后将 `Maccy.app` 拖入 `/Applications` 即可使用。
+
+### 从源码编译安装
 
 ```bash
 ./scripts/build-and-install.sh

@@ -1,35 +1,29 @@
 import Cocoa
 
 class About {
-  private let familyCredits = NSAttributedString(
-    string: "Special thank you to Tonia, Anna & Guy! ❤️",
-    attributes: [NSAttributedString.Key.foregroundColor: NSColor.labelColor]
+  private let subtitle = NSAttributedString(
+    string: "High-performance split-pane clipboard manager for macOS.",
+    attributes: [.foregroundColor: NSColor.secondaryLabelColor]
   )
 
-  private var kossCredits: NSMutableAttributedString {
-    let string = NSMutableAttributedString(string: "Kudos to Sasha Koss for help! 🏂",
-                                           attributes: [NSAttributedString.Key.foregroundColor: NSColor.labelColor])
-    string.addAttribute(.link, value: "https://koss.nocorp.me", range: NSRange(location: 9, length: 10))
-    return string
-  }
-
   private var links: NSMutableAttributedString {
-    let string = NSMutableAttributedString(string: "Website│GitHub│Support",
-                                           attributes: [NSAttributedString.Key.foregroundColor: NSColor.labelColor])
-    string.addAttribute(.link, value: "https://maccy.app", range: NSRange(location: 0, length: 7))
-    string.addAttribute(.link, value: "https://github.com/p0deje/Maccy", range: NSRange(location: 8, length: 6))
-    string.addAttribute(.link, value: "mailto:support@maccy.app", range: NSRange(location: 15, length: 7))
+    let text = "GitHub │ Releases │ Issues"
+    let string = NSMutableAttributedString(
+      string: text,
+      attributes: [.foregroundColor: NSColor.labelColor]
+    )
+    let nsText = text as NSString
+    string.addAttribute(.link, value: "https://github.com/mali20040111/maccy-pro", range: nsText.range(of: "GitHub"))
+    string.addAttribute(.link, value: "https://github.com/mali20040111/maccy-pro/releases", range: nsText.range(of: "Releases"))
+    string.addAttribute(.link, value: "https://github.com/mali20040111/maccy-pro/issues", range: nsText.range(of: "Issues"))
     return string
   }
 
   private var credits: NSMutableAttributedString {
-    let credits = NSMutableAttributedString(string: "",
-                                            attributes: [NSAttributedString.Key.foregroundColor: NSColor.labelColor])
+    let credits = NSMutableAttributedString()
     credits.append(links)
     credits.append(NSAttributedString(string: "\n\n"))
-    credits.append(kossCredits)
-    credits.append(NSAttributedString(string: "\n"))
-    credits.append(familyCredits)
+    credits.append(subtitle)
     credits.setAlignment(.center, range: NSRange(location: 0, length: credits.length))
     return credits
   }
@@ -37,6 +31,6 @@ class About {
   @objc
   func openAbout(_ sender: NSMenuItem?) {
     NSApp.activate(ignoringOtherApps: true)
-    NSApp.orderFrontStandardAboutPanel(options: [NSApplication.AboutPanelOptionKey.credits: credits])
+    NSApp.orderFrontStandardAboutPanel(options: [.credits: credits])
   }
 }

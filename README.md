@@ -39,7 +39,13 @@ Requires **macOS Sonoma 14** or later.
 | `⌘⌥⇧⌫` | Clear all history (including pinned) |
 | `Esc` | Exit multi-select → clear search → reset filter → close popup |
 
-## Build & Install
+## Download or Build & Install
+
+### Pre-built Binary (macOS 14+, Apple Silicon)
+
+Download `Maccy.app.zip` from the [GitHub Releases](https://github.com/mali20040111/maccy-pro/releases/latest) page, unzip, and move `Maccy.app` to `/Applications`.
+
+### Build from Source
 
 ```bash
 ./scripts/build-and-install.sh
