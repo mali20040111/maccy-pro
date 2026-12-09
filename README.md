@@ -2,21 +2,24 @@
 
 English | [简体中文](./README.zh-CN.md)
 
-A fast, split-pane macOS clipboard manager built on top of [Maccy](https://github.com/p0deje/Maccy). The installed app name remains **Maccy** so your existing clipboard database and macOS Accessibility settings stay compatible.
+A high-performance, split-pane macOS clipboard manager evolved from [Maccy](https://github.com/p0deje/Maccy). The installed app name and storage path remain **Maccy**, so your existing clipboard history and macOS Accessibility settings continue working seamlessly.
 
 Requires **macOS Sonoma 14** or later.
 
-## Highlights
+## What's Improved Over Original Maccy
 
-- **Split-Pane Live Preview** — Always-available resizable history list and rich preview pane (images with double-click Preview open, hex color swatches, file cards, clickable links, and fast native large-text viewer). Toggle the preview pane anytime with `⌃Space`.
-- **Content-Type Filtering** — Quickly filter clipboard history by **All Types**, **Images**, **Text**, **Links**, **Files**, or **Colors** with `⌘P` or the top-right filter menu.
-- **Order-Locked Workflow** — Defaults to original copy order (`firstCopiedAt`) and auto-paste (`↵`), keeping sequential multi-item pasting predictable without list jumping.
-- **Multi-Select & Paste Queue** — Select multiple items via `⇧↑`/`⇧↓` or `⌘+Click`, then:
-  - `↵` to start a sequential **Paste Queue** (`PasteStack`),
-  - `⌘↵` to **Paste All** sequentially into the active app,
-  - `⌘C` to copy merged plain text (or load non-text items into a queue).
-- **Electron / Chromium Image Reliability** — Automatically generates cached PNG representations via ImageIO for TIFF-only screenshots and reliably restores focus to the previous app before pasting.
-- **High-Performance Engine** — Off-main-thread hardware-accelerated ImageIO thumbnail/preview downsampling, header-only image dimension reads, lazy SwiftData text loading, `NSCache`-backed color swatches, multi-core parallel fuzzy search, and zero-stall debounced search input.
+| Area | Original Maccy | maccy-pro |
+| --- | --- | --- |
+| **Layout & Preview** | Single-column dropdown with an animated pop-out window (`SlideoutView`) that dynamically resizes height/width | Fixed-height integrated **split-pane** layout with a draggable divider and instant live preview (`⌃Space` toggles preview in place without window jumping) |
+| **Type Filtering** | Text search only | Top-right **content-type filter** (`All Types`, `Images`, `Text`, `Links`, `Files`, `Colors`) cyclable via `⌘P` |
+| **Copy Order** | Reorders items to top on every paste (`lastCopiedAt`) | **Order-Locked** default (`firstCopiedAt` + `pasteByDefault`) preserving exact cursor position for sequential pastes |
+| **Multi-Select** | PasteStack only | **Paste Queue** (`↵`), **Paste All** sequentially (`⌘↵`), and smart **Copy** (`⌘C` merges plain text or queues images/files) with live selection count & keycap footer |
+| **Image & Rich Preview** | Basic preview popup | Full preview canvas: double-click/button to open images in macOS Preview (`.png`/`.jpg`/`.heic`/`.tiff`), hex color swatch card, file cards, clickable `Open Link`, and compact 2-line metadata strip |
+| **Electron / WeChat Paste** | TIFF-only screenshots often fail to paste in Electron/Chromium apps; focus can fail to return from `nonactivatingPanel` | Auto-generates cached `public.png` via ImageIO, explicitly reactivates previous app, and guards `changeCount` against self-reingestion |
+| **Image Performance** | Full-res `NSImage` decoded on `@MainActor` just to check `hasImage`, read dimensions, or build thumbnails | Header-only `CGImageSource` pixel dimensions (~0.02 ms), off-main-thread hardware-accelerated ImageIO downsampling, zero full-res decode on list render |
+| **Startup & Scrolling** | Eagerly faults SwiftData `contents` & parses RTF/HTML on launch; recreates `ColorImage` via `lockFocus()` and queries LaunchServices every frame | Lazy `previewText`, zero-decode `hasImage`/`hasPlainText`/`hasRichText`, `NSCache` color swatches with O(1) hex pre-check, cached app names, no full-list SwiftUI diff animation |
+| **Search Speed** | `Throttler` sign bug forced a 200 ms stall on every keystroke; single-threaded Fuse search; recompiles regex per item | Fixed `Throttler` (0 ms first-keystroke response, 30 ms debounce, instant clear), pre-compiled regexes, multi-core `DispatchQueue.concurrentPerform` fuzzy search |
+| **Stability & Codebase** | IME / `⌘C` broken on `nonactivatingPanel` (`NSApp.keyWindow == nil`); pin keys collided with `⌘C`/`⌘P`; legacy slideout code | Fixed `activeFirstResponder` for CJK IME & search selection, sheet/alert-safe Return handling, reserved `c`/`p` pins, live filter+pin sync, balanced divider cursor, and removed 4 dead legacy views (~470+ lines) |
 
 ## Keyboard Shortcuts
 
@@ -25,11 +28,12 @@ Requires **macOS Sonoma 14** or later.
 | `⌘⇧V` | Toggle Maccy popup |
 | `↵` | Paste selected item (or start Paste Queue in multi-select) |
 | `⌘↵` | Paste all selected items sequentially (in multi-select) |
-| `⌘C` | Copy selected item(s) without pasting |
+| `⌘C` | Copy selected item(s) without pasting (respects selected text in search bar) |
 | `⌘P` | Cycle content-type filter |
 | `⌥P` / `⌘⇧P` | Pin / unpin selected item |
 | `⌃X` / `⌥⌫` | Delete selected item(s) |
 | `⌃Space` | Toggle right preview pane |
+| `⇧↑` / `⇧↓` / `⌘+Click` | Multi-select items |
 | `⌘,` | Open Settings |
 | `⌘⌥⌫` | Clear unpinned history |
 | `⌘⌥⇧⌫` | Clear all history (including pinned) |
@@ -60,4 +64,4 @@ xcodebuild \
 
 ## Credits & License
 
-Based on [p0deje/Maccy](https://github.com/p0deje/Maccy) by Alexey Rodionov. Released under the [MIT License](./LICENSE).
+Originally forked from [p0deje/Maccy](https://github.com/p0deje/Maccy) by Alexey Rodionov and redesigned as a standalone project. Released under the [MIT License](./LICENSE).
