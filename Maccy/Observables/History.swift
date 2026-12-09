@@ -1,0 +1,738 @@
+// swiftlint:disable file_length
+import AppKit.NSRunningApplication
+import Defaults
+import Foundation
+import Logging
+import Observation
+import Sauce
+import Settings
+import SwiftData
+
+enum HistoryFilter: String, CaseIterable, Identifiable {
+  case all
+  case images
+  case text
+  case links
+  case files
+  case colors
+
+  var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .all: return "All Types"
+    case .images: return "Images"
+    case .text: return "Text"
+    case .links: return "Links"
+    case .files: return "Files"
+    case .colors: return "Colors"
+    }
+  }
+
+  var systemImage: String {
+    switch self {
+    case .all: return "square.grid.2x2"
+    case .images: return "photo"
+    case .text: return "doc.text"
+    case .links: return "link"
+    case .files: return "doc"
+    case .colors: return "paintpalette"
+    }
+  }
+}
+
+@Observable
+class History: ItemsContainer { // swiftlint:disable:this type_body_length
+  static let shared = History()
+  let logger = Logger(label: "org.p0deje.Maccy")
+
+  var pasteStack: PasteStack?
+  var hasNewExternalCopy: Bool = true
+
+  var activeFilter: HistoryFilter = .all {
+    didSet(previousFilter) {
+      guard activeFilter != previousFilter else { return }
+      updateSearchResults()
+      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+    }
+  }
+
+  var isFiltering: Bool {
+    !searchQuery.isEmpty || activeFilter != .all
+  }
+
+  var totalCount: Int {
+    allPinnedItems.count + allUnpinnedItems.count
+  }
+
+  var items: ConcatenatedCollection<HistoryItemDecorator> {
+    switch Defaults[.pinTo] {
+    case .top:
+      ConcatenatedCollection(pinnedItems, unpinnedItems)
+    case .bottom:
+      ConcatenatedCollection(unpinnedItems, pinnedItems)
+    }
+  }
+  var pinnedItems: [HistoryItemDecorator] {
+    isFiltering ? filteredPinnedItems : allPinnedItems
+  }
+  var unpinnedItems: [HistoryItemDecorator] {
+    isFiltering ? filteredUnpinnedItems : allUnpinnedItems
+  }
+  var availablePins: [String] { pinManager.availablePins }
+
+  var firstPinnedItem: HistoryItemDecorator? { pinnedItems.first }
+  var firstUnpinnedItem: HistoryItemDecorator? { unpinnedItems.first }
+
+  var searchQuery: String = "" {
+    didSet(previousSearchQuery) {
+      guard searchQuery != previousSearchQuery else { return }
+      if searchQuery.isEmpty {
+        throttler.cancel()
+        updateSearchResults()
+        AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+        return
+      }
+      throttler.throttle { [self] in
+        updateSearchResults()
+        AppState.shared.navigator.highlightFirst()
+      }
+    }
+  }
+
+  var pressedShortcutItem: HistoryItemDecorator? {
+    guard let event = NSApp.currentEvent else {
+      return nil
+    }
+
+    let modifierFlags = event.modifierFlags
+      .intersection(.deviceIndependentFlagsMask)
+      .subtracting(.capsLock)
+
+    guard HistoryItemAction(modifierFlags) != .unknown else {
+      return nil
+    }
+
+    let key = Sauce.shared.key(for: Int(event.keyCode))
+    return items.first { $0.shortcuts.contains(where: { $0.key == key }) }
+  }
+
+  private let search = Search()
+  private let sorter = Sorter()
+  private let throttler = Throttler(minimumDelay: 0.03)
+  private let pinManager = PinManager()
+  private var allPinnedItems: [HistoryItemDecorator] { pinManager.pinnedItems }
+  private var allUnpinnedItems: [HistoryItemDecorator] = []
+  private var filteredPinnedItems: [HistoryItemDecorator] = []
+  private var filteredUnpinnedItems: [HistoryItemDecorator] = []
+
+  @ObservationIgnored
+  private var sessionLog: [Int: HistoryItem] = [:]
+
+#if DEBUG
+  static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+#endif
+
+  init() {
+    #if DEBUG
+    guard !Self.isRunningUnitTests else { return }
+    #endif
+
+    Task {
+      for await _ in Defaults.updates(.pasteByDefault, initial: false) {
+        updateShortcuts()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.sortBy, initial: false) {
+        try? await load()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.pinTo, initial: false) {
+        try? await load()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.showSpecialSymbols, initial: false) {
+        updateTitlesForSpecialSymbols()
+      }
+    }
+
+    Task {
+      for await _ in Defaults.updates(.imageMaxHeight, initial: false) {
+        for item in items {
+          item.cleanupImages()
+        }
+      }
+    }
+  }
+
+  @MainActor
+  func load() async throws {
+    let descriptor = FetchDescriptor<HistoryItem>()
+    let results = try Storage.shared.context.fetch(descriptor)
+    let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
+    pinManager.load(from: decorators)
+    allUnpinnedItems = decorators.filter(\.isUnpinned)
+    filteredPinnedItems = allPinnedItems
+    filteredUnpinnedItems = allUnpinnedItems
+
+    limitHistorySize(to: Defaults[.size])
+
+    updateShortcuts()
+    if AppState.shared.navigator.leadHistoryItem == nil {
+      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+    }
+  }
+
+  @MainActor
+  private func limitHistorySize(to maxSize: Int) {
+    let limit = max(0, maxSize)
+    guard allUnpinnedItems.count > limit else { return }
+
+    let excess = Array(allUnpinnedItems[limit...])
+    allUnpinnedItems.removeSubrange(limit...)
+    let excessIDs = Set(excess.map(\.id))
+    let excessItems = Set(excess.map(\.item.persistentModelID))
+
+    for item in excess {
+      cleanup(item)
+      deleteFromStorage(item.item)
+    }
+    Storage.shared.context.processPendingChanges()
+    try? Storage.shared.context.save()
+
+    filteredUnpinnedItems.removeAll { excessIDs.contains($0.id) }
+    sessionLog.removeValues { excessItems.contains($0.persistentModelID) }
+    updateUnpinnedShortcuts()
+  }
+
+  @MainActor
+  func insertIntoStorage(_ item: HistoryItem) throws {
+    logger.info("Inserting item with id '\(item.title)'")
+    Storage.shared.context.insert(item)
+    Storage.shared.context.processPendingChanges()
+    try? Storage.shared.context.save()
+  }
+
+  @discardableResult
+  @MainActor
+  func add(_ item: HistoryItem) -> HistoryItemDecorator {
+    if #available(macOS 15.0, *) {
+      try? History.shared.insertIntoStorage(item)
+    } else {
+      // On macOS 14 the history item needs to be inserted into storage directly after creating it.
+      // It was already inserted after creation in Clipboard.swift
+    }
+
+    var replacedPinnedItem: HistoryItemDecorator?
+    if let existingHistoryItem = findSimilarItem(item) {
+      if isModified(item) == nil {
+        transferContents(from: existingHistoryItem, to: item)
+      }
+      item.firstCopiedAt = existingHistoryItem.firstCopiedAt
+      item.numberOfCopies += existingHistoryItem.numberOfCopies
+      item.pin = existingHistoryItem.pin
+      item.title = existingHistoryItem.title
+      if !item.fromMaccy {
+        item.application = existingHistoryItem.application
+      }
+      logger.info("Removing duplicate item '\(item.title)'")
+      if let existingDecorator = firstStoredItem(where: { $0.item == existingHistoryItem }) {
+        cleanup(existingDecorator)
+        allUnpinnedItems.removeAll { $0 == existingDecorator }
+        if existingDecorator.isPinned {
+          replacedPinnedItem = existingDecorator
+        }
+      }
+      deleteFromStorage(existingHistoryItem)
+    } else {
+      Task {
+        Notifier.notify(body: item.title, sound: .write)
+      }
+    }
+
+    // Remove exceeding items. Do this after the item is added to avoid removing something
+    // if a duplicate was found as then the size already stayed the same.
+    limitHistorySize(to: item.pin == nil ? Defaults[.size] - 1 : Defaults[.size])
+
+    sessionLog[Clipboard.shared.changeCount] = item
+
+    let itemDecorator: HistoryItemDecorator
+    if let pin = item.pin {
+      itemDecorator = HistoryItemDecorator(item, shortcuts: KeyShortcut.create(character: pin))
+      if let replacedPinnedItem {
+        pinManager.replace(replacedPinnedItem, with: itemDecorator)
+      } else {
+        pinManager.add(itemDecorator)
+      }
+    } else {
+      itemDecorator = HistoryItemDecorator(item)
+      insertUnpinned(itemDecorator)
+    }
+
+    if !item.fromMaccy {
+      hasNewExternalCopy = true
+    }
+
+    if !isFiltering {
+      updateUnpinnedShortcuts()
+    } else {
+      updateSearchResults()
+    }
+    return itemDecorator
+  }
+
+  @MainActor
+  func recordReuse(of item: HistoryItem) {
+    item.lastCopiedAt = Date.now
+    item.numberOfCopies += 1
+    try? Storage.shared.context.save()
+
+    // Under Time of First Copy (default), keep exact position with zero reordering.
+    guard Defaults[.sortBy] != .firstCopiedAt else {
+      return
+    }
+
+    let sortedItems = sorter.sort(allUnpinnedItems.map(\.item))
+    let rank = Dictionary(uniqueKeysWithValues: sortedItems.enumerated().map { ($0.element.persistentModelID, $0.offset) })
+    allUnpinnedItems.sort { (rank[$0.item.persistentModelID] ?? Int.max) < (rank[$1.item.persistentModelID] ?? Int.max) }
+    if isFiltering {
+      updateSearchResults()
+    } else {
+      updateUnpinnedShortcuts()
+    }
+  }
+
+  @MainActor
+  func copyOnly(_ item: HistoryItemDecorator?) {
+    guard let item else { return }
+    AppState.shared.popup.close()
+    Clipboard.shared.copy(item.item)
+    Task {
+      searchQuery = ""
+    }
+  }
+
+  @MainActor
+  func copySelectedItems(_ selectedItems: [HistoryItemDecorator]) {
+    guard !selectedItems.isEmpty else { return }
+    if selectedItems.count == 1 {
+      copyOnly(selectedItems.first)
+      return
+    }
+
+    let allTextOnly = selectedItems.allSatisfy { !$0.hasImage && !$0.hasFileURLs }
+    if allTextOnly {
+      let merged = selectedItems
+        .map { $0.previewText.string }
+        .joined(separator: "\n")
+      AppState.shared.popup.close()
+      Clipboard.shared.copyInMaccy(merged)
+      Task {
+        searchQuery = ""
+      }
+    } else {
+      // Load items into PasteStack without auto-pasting #1 so the user can press ⌘V sequentially.
+      PasteStack.initializeIfNeeded()
+      let stack = PasteStack(items: selectedItems, modifierFlags: [])
+      pasteStack = stack
+      AppState.shared.popup.close()
+      if let first = selectedItems.first {
+        Clipboard.shared.copy(first.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      }
+      Task {
+        searchQuery = ""
+      }
+    }
+  }
+
+  @MainActor
+  func pasteAllSequentially(items selectedItems: [HistoryItemDecorator]) {
+    guard !selectedItems.isEmpty else { return }
+    pasteStack = nil
+    AppState.shared.popup.close()
+
+    Task { @MainActor in
+      searchQuery = ""
+      guard Accessibility.isAllowed else {
+        if let first = selectedItems.first {
+          Clipboard.shared.copy(first.item, removeFormatting: Defaults[.removeFormattingByDefault])
+        }
+        Accessibility.openSettings()
+        return
+      }
+
+      for (index, decorator) in selectedItems.enumerated() {
+        Clipboard.shared.copy(decorator.item, removeFormatting: Defaults[.removeFormattingByDefault])
+        Clipboard.shared.paste(activatePreviousApp: index == 0)
+        if index < selectedItems.count - 1 {
+          // Allow target app (including Electron/WeChat) time to ingest each item before copying next.
+          try? await Task.sleep(for: .milliseconds(320))
+        }
+      }
+    }
+  }
+
+  func cycleFilter() {
+    let allCases = HistoryFilter.allCases
+    guard let currentIndex = allCases.firstIndex(of: activeFilter) else {
+      activeFilter = .all
+      return
+    }
+    let nextIndex = (currentIndex + 1) % allCases.count
+    activeFilter = allCases[nextIndex]
+  }
+
+  @MainActor
+  func clear() {
+    allUnpinnedItems.forEach(cleanup)
+    allUnpinnedItems.removeAll()
+    filteredUnpinnedItems.removeAll()
+    sessionLog.removeValues { $0.pin == nil }
+
+    try? Storage.shared.context.transaction {
+      try? Storage.shared.context.delete(
+        model: HistoryItem.self,
+        where: #Predicate { $0.pin == nil }
+      )
+      try? Storage.shared.context.delete(
+        model: HistoryItemContent.self,
+        where: #Predicate { $0.item?.pin == nil }
+      )
+    }
+    Storage.shared.context.processPendingChanges()
+    try? Storage.shared.context.save()
+
+    Clipboard.shared.clear()
+    AppState.shared.popup.close()
+  }
+
+  @MainActor
+  func clearAll() {
+    allPinnedItems.forEach(cleanup)
+    allUnpinnedItems.forEach(cleanup)
+    allUnpinnedItems.removeAll()
+    filteredPinnedItems.removeAll()
+    filteredUnpinnedItems.removeAll()
+    pinManager.removeAll()
+    sessionLog.removeAll()
+
+    do {
+      let context = Storage.shared.context
+      try context.transaction {
+        // Bulk deletion cannot remove children with live inverse relationships.
+        try context.delete(
+          model: HistoryItemContent.self,
+          where: #Predicate { $0.item == nil }
+        )
+        try context.delete(model: HistoryItem.self)
+        try context.delete(model: HistoryItemContent.self)
+      }
+    } catch {
+      logger.error("Failed to clear storage: \(String(reflecting: error))")
+    }
+    Storage.shared.context.processPendingChanges()
+    try? Storage.shared.context.save()
+
+    Clipboard.shared.clear()
+    AppState.shared.popup.close()
+  }
+
+  @MainActor
+  func delete(_ item: HistoryItemDecorator?) {
+    guard let item else { return }
+
+    cleanup(item)
+    deleteFromStorage(item.item)
+    Storage.shared.context.processPendingChanges()
+    try? Storage.shared.context.save()
+
+    pinManager.remove(item)
+    allUnpinnedItems.removeAll { $0 == item }
+    filteredPinnedItems.removeAll { $0 == item }
+    filteredUnpinnedItems.removeAll { $0 == item }
+    sessionLog.removeValues { $0 == item.item }
+
+    updateUnpinnedShortcuts()
+  }
+
+  @MainActor
+  private func transferContents(from existingItem: HistoryItem, to newItem: HistoryItem) {
+    deleteContents(of: newItem)
+    newItem.contents = existingItem.contents
+    existingItem.contents = []
+  }
+
+  @MainActor
+  private func deleteFromStorage(_ item: HistoryItem) {
+    deleteContents(of: item)
+    Storage.shared.context.delete(item)
+  }
+
+  @MainActor
+  private func deleteContents(of item: HistoryItem) {
+    item.contents.forEach(Storage.shared.context.delete)
+  }
+
+  @MainActor
+  private func cleanup(_ item: HistoryItemDecorator) {
+    item.cleanupImages()
+  }
+
+  @MainActor
+  private func performSelectionAction(for item: HistoryItemDecorator, flags modifierFlags: NSEvent.ModifierFlags) -> Bool {
+    if modifierFlags.isEmpty {
+      AppState.shared.popup.close()
+      Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      if Defaults[.pasteByDefault] {
+        Clipboard.shared.paste()
+      }
+      return true
+    }
+
+    switch HistoryItemAction(modifierFlags) {
+    case .copy:
+      AppState.shared.popup.close()
+      Clipboard.shared.copy(item.item)
+    case .paste:
+      AppState.shared.popup.close()
+      Clipboard.shared.copy(item.item)
+      Clipboard.shared.paste()
+    case .pasteWithoutFormatting:
+      AppState.shared.popup.close()
+      Clipboard.shared.copy(item.item, removeFormatting: true)
+      Clipboard.shared.paste()
+    case .unknown:
+      return false
+    }
+    return true
+  }
+
+  @MainActor
+  func select(_ item: HistoryItemDecorator?, flags modifierFlags: NSEvent.ModifierFlags) {
+    guard let item, performSelectionAction(for: item, flags: modifierFlags) else { return }
+    Task {
+      searchQuery = ""
+    }
+  }
+
+  @MainActor
+  func startPasteStack(selection: inout Selection<HistoryItemDecorator>, flags modifierFlags: NSEvent.ModifierFlags) {
+    guard AppState.shared.multiSelectionEnabled, let item = selection.first else { return }
+    PasteStack.initializeIfNeeded()
+
+    let stack = PasteStack(items: selection.items, modifierFlags: modifierFlags)
+    pasteStack = stack
+    logger.info("Initialising PasteStack with \(stack.items.count) items")
+
+    guard performSelectionAction(for: item, flags: modifierFlags) else { return }
+    Task {
+      searchQuery = ""
+    }
+  }
+
+  @MainActor
+  func handlePasteStack() {
+    guard let stack = pasteStack else {
+      return
+    }
+
+    guard let pasted = stack.items.first else {
+      pasteStack = nil
+      logger.info("PasteStack is empty")
+      return
+    }
+
+    logger.info("PasteStack pasted \(pasted.item.title)")
+
+    stack.items.removeFirst()
+
+    guard let item = stack.items.first else {
+      pasteStack = nil
+      logger.info("PasteStack is empty")
+      return
+    }
+
+    logger.info("Copying \(item.item.title) from PasteStack. \(stack.items.count) items remaining in stack.")
+
+    Task {
+      // Wait briefly so the target app finishes reading the just-pasted item before loading the next.
+      try? await Task.sleep(for: .milliseconds(120))
+      if stack.modifierFlags.isEmpty {
+        Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
+      } else {
+        switch HistoryItemAction(stack.modifierFlags) {
+        case .copy:
+          Clipboard.shared.copy(item.item)
+        case .paste:
+          Clipboard.shared.copy(item.item)
+        case .pasteWithoutFormatting:
+          Clipboard.shared.copy(item.item, removeFormatting: true)
+        case .unknown:
+          return
+        }
+      }
+    }
+  }
+
+  func interruptPasteStack() {
+    guard pasteStack != nil else {
+      return
+    }
+    logger.info("Interrupting PasteStack")
+    pasteStack = nil
+  }
+
+  @MainActor
+  func togglePin(_ item: HistoryItemDecorator?) {
+    guard let item else { return }
+
+    let wasPinned = item.isPinned
+    pinManager.toggle(item)
+    guard item.isPinned != wasPinned else { return }
+
+    if wasPinned {
+      insertUnpinned(item)
+    } else {
+      allUnpinnedItems.removeAll { $0 == item }
+    }
+
+    let hadSearch = !searchQuery.isEmpty
+    searchQuery = ""
+    if isFiltering && !hadSearch {
+      updateSearchResults()
+    } else if !isFiltering {
+      updateUnpinnedShortcuts()
+    }
+    if item.isUnpinned {
+      AppState.shared.navigator.scrollTarget = item.id
+    }
+  }
+
+  @MainActor
+  func movePin(from source: IndexSet, to destination: Int) {
+    guard searchQuery.isEmpty else { return }
+    pinManager.move(from: source, to: destination)
+  }
+
+  @MainActor
+  func updatePin(_ item: HistoryItem, to pin: String) {
+    guard let itemDecorator = firstStoredItem(where: { $0.item.id == item.id }) else { return }
+
+    let wasPinned = itemDecorator.isPinned
+    pinManager.updatePin(of: itemDecorator, to: pin)
+    if !wasPinned && itemDecorator.isPinned {
+      allUnpinnedItems.removeAll { $0 == itemDecorator }
+    }
+    updateShortcuts()
+  }
+
+  @MainActor
+  private func findSimilarItem(_ item: HistoryItem) -> HistoryItem? {
+    if let duplicate = firstStoredItem(where: { $0.item != item && $0.item.supersedes(item) }) {
+      return duplicate.item
+    }
+
+    return isModified(item)
+  }
+
+  private func isModified(_ item: HistoryItem) -> HistoryItem? {
+    if let modified = item.modified, sessionLog.keys.contains(modified) {
+      return sessionLog[modified]
+    }
+
+    return nil
+  }
+
+  private func updateSearchResults() {
+    let typePinned = activeFilter == .all ? allPinnedItems : allPinnedItems.filter { $0.matches(filter: activeFilter) }
+    let typeUnpinned = activeFilter == .all ? allUnpinnedItems : allUnpinnedItems.filter { $0.matches(filter: activeFilter) }
+
+    if searchQuery.isEmpty {
+      for item in typePinned where item.attributedTitle != nil { item.attributedTitle = nil }
+      for item in typeUnpinned where item.attributedTitle != nil { item.attributedTitle = nil }
+      filteredPinnedItems = typePinned
+      filteredUnpinnedItems = typeUnpinned
+    } else {
+      filteredPinnedItems = filteredItems(
+        from: search.search(string: searchQuery, within: typePinned)
+      )
+      filteredUnpinnedItems = filteredItems(
+        from: search.search(string: searchQuery, within: typeUnpinned)
+      )
+    }
+
+    updateUnpinnedShortcuts()
+  }
+
+  private func filteredItems(from results: [Search.SearchResult]) -> [HistoryItemDecorator] {
+    results.map { result in
+      let item = result.object
+      item.highlight(searchQuery, result.ranges)
+
+      return item
+    }
+  }
+
+  private func firstStoredItem(
+    where predicate: (HistoryItemDecorator) -> Bool
+  ) -> HistoryItemDecorator? {
+    allPinnedItems.first(where: predicate) ?? allUnpinnedItems.first(where: predicate)
+  }
+
+  private func insertUnpinned(_ item: HistoryItemDecorator) {
+    let sortBy = Defaults[.sortBy]
+    let index = allUnpinnedItems.firstIndex { existing in
+      switch sortBy {
+      case .firstCopiedAt:
+        return item.item.firstCopiedAt > existing.item.firstCopiedAt
+      case .numberOfCopies:
+        return item.item.numberOfCopies > existing.item.numberOfCopies
+      case .lastCopiedAt:
+        return item.item.lastCopiedAt > existing.item.lastCopiedAt
+      }
+    } ?? allUnpinnedItems.count
+    allUnpinnedItems.insert(item, at: index)
+  }
+
+  private func updateShortcuts() {
+    for item in pinManager.pinnedItems {
+      if let pin = item.item.pin {
+        item.shortcuts = KeyShortcut.create(character: pin)
+      }
+    }
+
+    updateUnpinnedShortcuts()
+  }
+
+  @MainActor
+  private func updateTitlesForSpecialSymbols() {
+    for item in items where item.item.imageData == nil {
+      updateTitle(item: item, title: item.item.generateTitle())
+    }
+  }
+
+  @MainActor
+  private func updateTitle(item: HistoryItemDecorator, title: String) {
+    item.title = title
+    item.item.title = title
+  }
+
+  private func updateUnpinnedShortcuts() {
+    let shortcutItems = unpinnedItems.filter(\.isVisible)
+    for item in shortcutItems {
+      item.shortcuts = []
+    }
+
+    var index = 1
+    for item in shortcutItems.prefix(9) {
+      item.shortcuts = KeyShortcut.create(character: String(index))
+      index += 1
+    }
+  }
+}
