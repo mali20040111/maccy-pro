@@ -43,7 +43,7 @@ Requires **macOS Sonoma 14** or later.
 
 ### Pre-built Binary (macOS 14+, Apple Silicon)
 
-Download `Maccy.app.zip` from the [GitHub Releases](https://github.com/mali20040111/maccy-pro/releases/latest) page, unzip, and move `Maccy.app` to `/Applications`.
+Download `Maccy.dmg` (or `Maccy.app.zip`) from the [GitHub Releases](https://github.com/mali20040111/maccy-pro/releases/latest) page, open the DMG, and drag `Maccy.app` to `/Applications`.
 
 ### Build from Source
 

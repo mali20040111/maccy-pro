@@ -43,7 +43,7 @@
 
 ### 直接下载可执行文件（macOS 14+，Apple Silicon）
 
-前往 [GitHub Releases](https://github.com/mali20040111/maccy-pro/releases/latest) 下载 `Maccy.app.zip`，解压后将 `Maccy.app` 拖入 `/Applications` 即可使用。
+前往 [GitHub Releases](https://github.com/mali20040111/maccy-pro/releases/latest) 下载 `Maccy.dmg`（或 `Maccy.app.zip`），打开镜像并将 `Maccy.app` 拖入 `Applications` 即可使用。
 
 ### 从源码编译安装
 
