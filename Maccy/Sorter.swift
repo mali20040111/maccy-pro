@@ -31,18 +31,13 @@ class Sorter {
     let pinnedItems = items.filter { $0.pin != nil }
     let pinOrder = Defaults[.pinOrder].pins
 
-    var pinnedByPin: [String: HistoryItem] = [:]
-    for item in pinnedItems {
-      if let pin = item.pin {
-        pinnedByPin[pin] = item
-      }
+    // Stable sorting preserves every item even if an older store contains duplicate pin keys.
+    var ranks: [String: Int] = [:]
+    for (index, pin) in pinOrder.enumerated() where ranks[pin] == nil {
+      ranks[pin] = index
     }
-
-    var orderedPinned: [HistoryItem] = pinOrder.compactMap { pinnedByPin[$0] }
-    let orderedPinSet = Set(pinOrder)
-    orderedPinned += pinnedItems.filter {
-      guard let pin = $0.pin else { return false }
-      return !orderedPinSet.contains(pin)
+    let orderedPinned = pinnedItems.sorted {
+      (ranks[$0.pin ?? ""] ?? .max) < (ranks[$1.pin ?? ""] ?? .max)
     }
 
     switch Defaults[.pinTo] {

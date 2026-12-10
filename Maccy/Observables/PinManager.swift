@@ -122,8 +122,14 @@ final class PinManager {
     Defaults[.pinOrder] = PinOrder()
   }
 
-  func move(from source: IndexSet, to destination: Int) {
-    pinnedItems.moveElements(from: source, to: destination)
+  func move(from source: IndexSet, to destination: Int, within visibleItems: [HistoryItemDecorator]) {
+    var reordered = visibleItems
+    reordered.moveElements(from: source, to: destination)
+    let visibleIDs = Set(visibleItems.map(\.id))
+    var replacements = reordered.makeIterator()
+    for index in pinnedItems.indices where visibleIDs.contains(pinnedItems[index].id) {
+      if let next = replacements.next() { pinnedItems[index] = next }
+    }
     Defaults[.pinOrder] = PinOrder(pins: pinnedItems.compactMap(\.item.pin))
   }
 

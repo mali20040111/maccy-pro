@@ -54,15 +54,6 @@ class HistoryItem {
     History.shared.availablePins
   }
 
-  @MainActor
-  static func availablePins(in items: [HistoryItem]) -> [String] {
-    let assignedPins = Set(items.compactMap(\.pin))
-    return Array(supportedPins.subtracting(assignedPins))
-  }
-
-  @MainActor
-  static var randomAvailablePin: String { availablePins.randomElement() ?? "" }
-
   private static let transientTypes: Set<String> = [
     NSPasteboard.PasteboardType.modified.rawValue,
     NSPasteboard.PasteboardType.fromMaccy.rawValue,

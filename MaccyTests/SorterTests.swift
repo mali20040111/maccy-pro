@@ -59,6 +59,15 @@ extension SharedStateTests {
       #expect(sorter.sort([item1, item2, item3], by: .lastCopiedAt) == [item2, item1, item3])
     }
 
+    @Test("Repeated shortcuts in stored data preserve all pinned rows")
+    func sortDuplicatePins() {
+      item1.pin = "b"
+      item2.pin = "f"
+      item3.pin = "b"
+      Defaults[.pinOrder] = PinOrder(pins: ["f", "b"])
+      #expect(sorter.sort([item1, item2, item3]) == [item2, item1, item3])
+    }
+
     private static func historyItem(
       value: String,
       firstCopiedAt: Int,

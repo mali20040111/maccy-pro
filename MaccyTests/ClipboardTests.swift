@@ -8,7 +8,7 @@ extension SharedStateTests {
   @MainActor
   final class ClipboardTests {
     let clipboard = Clipboard.shared
-    let pasteboard = NSPasteboard.general
+    let pasteboard = Clipboard.shared.pasteboard
     let image: NSImage
     let coloredString = NSAttributedString(string: "foo",
                                            attributes: [.foregroundColor: NSColor.red])

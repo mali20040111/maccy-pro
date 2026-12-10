@@ -25,4 +25,32 @@ struct ShortenedTests {
     #expect(result.count <= length)
     #expect(result.count == min(length, input.count))
   }
+
+  @Test("Preview byte limits preserve all supported line breaks", arguments: [
+    "\n", "\r", "\r\n", "\u{0B}", "\u{0C}", "\u{85}", "\u{2028}", "\u{2029}"
+  ])
+  func previewLineBreaks(separator: String) {
+    let prefix = "猫" + separator + "dog" + separator
+    let sized = SizedString(prefix + "ab🚲cd", maxParagraphBytes: 3)
+    #expect(sized.string == prefix + "ab")
+    #expect(sized.byteCount == sized.string.utf8.count)
+    #expect(sized.isTruncated)
+    let exact = SizedString(prefix + "猫", maxParagraphBytes: 3)
+    #expect(exact.string == prefix + "猫")
+    #expect(!exact.isTruncated)
+  }
+
+  @Test("Truncated previews preserve UTF-8 signature decoding and byte counts")
+  func previewWithByteOrderMark() {
+    let preview = SizedString("\u{FEFF}abc", maxParagraphBytes: 4)
+    #expect(preview.string == "a")
+    #expect(preview.byteCount == 4)
+    #expect(preview.isTruncated)
+  }
+
+  @Test("Zero byte limit preserves leading line breaks and empty text")
+  func zeroPreviewLimit() {
+    #expect(SizedString("", maxParagraphBytes: 0).isTruncated == false)
+    #expect(SizedString("\r\n🚲", maxParagraphBytes: -1).string == "\r\n")
+  }
 }

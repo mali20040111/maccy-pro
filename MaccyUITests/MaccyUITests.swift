@@ -22,7 +22,7 @@ private struct HistoryItemQuery {
 @MainActor
 class MaccyUITests: XCTestCase {
   let app = XCUIApplication()
-  let pasteboard = NSPasteboard.general
+  let pasteboard = NSPasteboard.withUniqueName()
 
   let copy1 = UUID().uuidString
   let copy2 = UUID().uuidString
@@ -32,8 +32,8 @@ class MaccyUITests: XCTestCase {
   let image1 = NSImage(named: "NSAddTemplate")!
   let image2 = NSImage(named: "NSBluetoothTemplate")!
 
-  let file1 = URL.applicationSupportDirectory.appendingPathComponent("file1.txt")
-  let file2 = URL.applicationSupportDirectory.appendingPathComponent("file2.txt")
+  let file1 = URL.temporaryDirectory.appendingPathComponent("maccy-uitest-\(UUID()).txt")
+  let file2 = URL.temporaryDirectory.appendingPathComponent("maccy-uitest-\(UUID()).txt")
 
   let rtf1 = NSAttributedString(string: "foo").rtf(
     from: NSRange(0...2),
@@ -62,9 +62,10 @@ class MaccyUITests: XCTestCase {
   override func setUp() async throws {
     try await super.setUp()
 
-    try? "Hello world".write(to: file1, atomically: true, encoding: .utf8)
-    try? "Hello world".write(to: file2, atomically: true, encoding: .utf8)
+    try "Hello world".write(to: file1, atomically: true, encoding: .utf8)
+    try "Hello world".write(to: file2, atomically: true, encoding: .utf8)
 
+    app.launchEnvironment["MACCY_TEST_PASTEBOARD"] = pasteboard.name.rawValue
     app.launchArguments.append("enable-testing")
     setKeyboardShortcut("popup", keyCode: kVK_ANSI_C, modifiers: cmdKey | shiftKey)
     setKeyboardShortcut("pin", keyCode: kVK_ANSI_P, modifiers: optionKey)
@@ -80,6 +81,9 @@ class MaccyUITests: XCTestCase {
     try await super.tearDown()
 
     app.terminate()
+    pasteboard.releaseGlobally()
+    try FileManager.default.removeItem(at: file1)
+    try FileManager.default.removeItem(at: file2)
   }
 
   func testPopupWithHotkey() throws {
@@ -115,7 +119,7 @@ class MaccyUITests: XCTestCase {
     popUpWithMouse()
     search(copy2)
     assertSearchFieldValue(copy2)
-    assertExists(app.staticTexts[copy2])
+    assertExists(items[copy2])
     assertNotExists(items[copy1])
   }
 
@@ -366,6 +370,9 @@ class MaccyUITests: XCTestCase {
   }
 
   func testPasteToSearch() {
+    // AppKit's standard text-field paste command reads the system pasteboard.
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(copy1, forType: .string)
     popUpWithMouse()
     app.typeKey("v", modifierFlags: [.command])
     waitForSearch()

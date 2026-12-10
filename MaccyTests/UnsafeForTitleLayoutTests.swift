@@ -49,7 +49,7 @@ struct UnsafeForTitleLayoutTests {
     #expect(input.removingScalarsUnsafeForTitleLayout() == input)
   }
 
-  @Test("Detects unsafe scalars", arguments: [objectReplacement + "foo", objectReplacement + "\u{0301}foo"])
+  @Test("Detects unsafe scalars", arguments: [objectReplacement + "foo", objectReplacement + "\u{0301}foo", "\0，" + objectReplacement])
   func detectsUnsafeScalars(input: String) {
     #expect(input.containsScalarsUnsafeForTitleLayout)
   }

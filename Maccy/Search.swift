@@ -177,11 +177,6 @@ class Search {
       return results
     }
 
-    results = fuzzySearch(string: string, within: within)
-    guard results.isEmpty else {
-      return results
-    }
-
-    return []
+    return fuzzySearch(string: string, within: within)
   }
 }

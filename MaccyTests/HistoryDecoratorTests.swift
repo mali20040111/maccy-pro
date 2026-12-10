@@ -62,10 +62,12 @@ extension SharedStateTests {
     }
 
     @Test("Image")
-    func image() throws {
+    func image() async throws {
       let image = try #require(NSImage(named: "StatusBarMenuImage"))
       let itemDecorator = historyItemDecorator(image)
-      itemDecorator.sizeImages()
+      itemDecorator.ensureThumbnailImage()
+      _ = await itemDecorator.thumbnailImageGenerationTask?.result
+      _ = await itemDecorator.asyncGetPreviewImage()
       #expect(itemDecorator.title == "")
       #expect(try #require(itemDecorator.previewImage).size == image.size)
       #expect(try #require(itemDecorator.thumbnailImage).size == image.size)
@@ -73,10 +75,12 @@ extension SharedStateTests {
 
     // We also need to add test for image with width bigger than max width.
     @Test("Image with height bigger than max height")
-    func imageWithHeightBiggerThanMaxHeight() throws {
+    func imageWithHeightBiggerThanMaxHeight() async throws {
       let image = try #require(NSImage(named: "NSApplicationIcon"))
       let itemDecorator = historyItemDecorator(image)
-      itemDecorator.sizeImages()
+      itemDecorator.ensureThumbnailImage()
+      _ = await itemDecorator.thumbnailImageGenerationTask?.result
+      _ = await itemDecorator.asyncGetPreviewImage()
       #expect(try #require(itemDecorator.thumbnailImage).size == NSSize(width: 40, height: 40))
     }
 
@@ -115,6 +119,15 @@ extension SharedStateTests {
       }
 
       #expect(weakDecorator == nil)
+    }
+
+    @Test("Editing and highlighting a history row preserve its hash identity")
+    func stableIdentity() {
+      let item = historyItemDecorator("foo")
+      let before = item.hashValue
+      item.title = "bar"
+      item.highlight("b", [item.title.startIndex..<item.title.index(after: item.title.startIndex)])
+      #expect(item.hashValue == before)
     }
 
     @Test("Highlight")

@@ -83,14 +83,6 @@ extension NSImage {
     return (cgImage, targetPointSize)
   }
 
-  @MainActor
-  static func downsampled(from data: Data, to maxSize: NSSize, scale: CGFloat = 2) -> NSImage? {
-    if let result = downsampledCGImage(from: data, to: maxSize, scale: scale) {
-      return NSImage(cgImage: result.cgImage, size: result.pointSize)
-    }
-    return NSImage(data: data)?.resized(to: maxSize)
-  }
-
   /// Fast ImageIO PNG re-encoding directly from raw image bytes (skips NSImage/TIFF roundtrip).
   nonisolated static func pngData(from data: Data) -> Data? {
     let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary

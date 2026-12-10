@@ -354,6 +354,21 @@ extension SharedStateTests {
       #expect(Defaults[.pinOrder].pins == [second.item.pin, first.item.pin].compactMap { $0 })
     }
 
+    @Test("Reordering filtered pins keeps hidden pins in place")
+    func movingFilteredPins() {
+      let first = history.add(historyItem("https://example.com/1"))
+      let hidden = history.add(historyItem("ordinary text"))
+      let second = history.add(historyItem("https://example.com/2"))
+      for item in [first, hidden, second] { history.togglePin(item) }
+
+      history.activeFilter = .links
+      defer { history.activeFilter = .all }
+      history.movePin(from: IndexSet(integer: 0), to: 2)
+      #expect(history.pinnedItems == [second, first])
+      history.activeFilter = .all
+      #expect(history.pinnedItems == [second, hidden, first])
+    }
+
     @Test("Max size is changed")
     func maxSizeIsChanged() {
       var items: [HistoryItemDecorator] = []
@@ -423,6 +438,29 @@ extension SharedStateTests {
       #expect(try Storage.shared.cleanupOrphanedContents() == 0)
       #expect(live.item.contents == [liveContent])
       try assertStorageCounts(items: 1, contents: 1)
+    }
+
+    @Test("Reload keeps the active filter and selected history item")
+    func reloadKeepsFilterAndSelection() async throws {
+      history.add(historyItem("ordinary text"))
+      let selected = history.add(historyItem("https://example.com/first"))
+      history.add(historyItem("https://example.com/second"))
+      history.activeFilter = .links
+      defer { history.activeFilter = .all }
+      AppState.shared.navigator.select(item: selected)
+      try await history.load()
+      #expect(history.items.map(\.title) == ["https://example.com/second", "https://example.com/first"])
+      #expect(AppState.shared.navigator.leadHistoryItem === history.items.last)
+    }
+
+    @Test("Assigning a shortcut moves a filtered item into pinned results")
+    func assigningPinRefreshesResults() {
+      let link = history.add(historyItem("https://example.com"))
+      history.activeFilter = .links
+      defer { history.activeFilter = .all }
+      history.updatePin(link.item, to: "b")
+      #expect(history.pinnedItems == [link])
+      #expect(history.unpinnedItems.isEmpty)
     }
 
     @Test("Toggling pin while type filter is active refreshes filtered lists")

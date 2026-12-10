@@ -81,10 +81,6 @@ class NavigationManager { // swiftlint:disable:this type_body_length
 
   var isFirstItemHighlighted: Bool { history.firstVisibleItem == leadHistoryItem }
 
-  private func scroll(to id: UUID?, item: HistoryItemDecorator? = nil) {
-    scrollTarget = id
-  }
-
   func select(id: UUID) {
     if let item = history.items.first(where: { $0.id == id }) {
       select(item: item, footerItem: nil)
@@ -98,8 +94,28 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   func select(item: HistoryItemDecorator? = nil, footerItem: FooterItem? = nil) {
     withTransaction(Transaction()) {
       selectWithoutScrolling(item: item, footerItem: footerItem)
-      scroll(to: item?.id, item: item)
+      scrollTarget = item?.id
     }
+  }
+
+  func restoreSelectionAfterReload() {
+    let fallback = history.firstUnpinnedItem ?? history.firstPinnedItem
+    guard !selection.isEmpty else {
+      if footer.selectedItem == nil { select(item: fallback) }
+      return
+    }
+
+    let visible = Dictionary(uniqueKeysWithValues: history.items.map { ($0.item.persistentModelID, $0) })
+    let restored = selection.items.compactMap { visible[$0.item.persistentModelID] }
+    guard !restored.isEmpty else {
+      select(item: fallback)
+      return
+    }
+
+    let lead = leadHistoryItem.flatMap { visible[$0.item.persistentModelID] }
+    selection = Selection(items: restored)
+    leadHistoryItem = lead ?? restored.last
+    scrollTarget = leadSelection
   }
 
   func addToSelection(item: HistoryItemDecorator) {

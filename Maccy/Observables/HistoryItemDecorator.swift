@@ -209,10 +209,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var isUnpinned: Bool { item.pin == nil }
 
   func hash(into hasher: inout Hasher) {
-    // We need to hash title and attributedTitle, so SwiftUI knows it needs to update the view if they change
     hasher.combine(id)
-    hasher.combine(title)
-    hasher.combine(attributedTitle)
   }
 
   private(set) var item: HistoryItem
@@ -346,14 +343,6 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     thumbnailImage = nil
     previewImage = nil
     item.clearDecodedImageCache()
-  }
-
-  @MainActor
-  func sizeImages() {
-    guard let data = item.imageData else { return }
-    let scale = NSScreen.main?.backingScaleFactor ?? 2
-    previewImage = NSImage.downsampled(from: data, to: Self.previewImageSize, scale: scale)
-    thumbnailImage = NSImage.downsampled(from: data, to: Self.thumbnailImageSize, scale: scale)
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {

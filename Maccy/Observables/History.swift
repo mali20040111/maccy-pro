@@ -178,15 +178,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let decorators = sorter.sort(results).map { HistoryItemDecorator($0) }
     pinManager.load(from: decorators)
     allUnpinnedItems = decorators.filter(\.isUnpinned)
-    filteredPinnedItems = allPinnedItems
-    filteredUnpinnedItems = allUnpinnedItems
-
     limitHistorySize(to: Defaults[.size])
 
     updateShortcuts()
-    if AppState.shared.navigator.leadHistoryItem == nil {
-      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
-    }
+    AppState.shared.navigator.restoreSelectionAfterReload()
   }
 
   @MainActor
@@ -619,7 +614,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func movePin(from source: IndexSet, to destination: Int) {
     guard searchQuery.isEmpty else { return }
-    pinManager.move(from: source, to: destination)
+    pinManager.move(from: source, to: destination, within: pinnedItems)
+    if isFiltering { updateSearchResults() }
   }
 
   @MainActor
@@ -644,11 +640,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   private func isModified(_ item: HistoryItem) -> HistoryItem? {
-    if let modified = item.modified, sessionLog.keys.contains(modified) {
-      return sessionLog[modified]
-    }
-
-    return nil
+    item.modified.flatMap { sessionLog[$0] }
   }
 
   private func updateSearchResults() {
@@ -709,7 +701,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
     }
 
-    updateUnpinnedShortcuts()
+    if isFiltering {
+      updateSearchResults()
+    } else {
+      filteredPinnedItems.removeAll()
+      filteredUnpinnedItems.removeAll()
+      updateUnpinnedShortcuts()
+    }
   }
 
   @MainActor

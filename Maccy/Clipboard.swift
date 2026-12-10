@@ -13,7 +13,16 @@ class Clipboard {
   private var onNewCopyHooks: [OnNewCopyHook] = []
   var changeCount: Int
 
-  private let pasteboard = NSPasteboard.general
+  #if DEBUG
+  let pasteboard: NSPasteboard = {
+    if AppDelegate.isTesting, let name = ProcessInfo.processInfo.environment["MACCY_TEST_PASTEBOARD"] {
+      return NSPasteboard(name: NSPasteboard.Name(name))
+    }
+    return History.isRunningUnitTests ? .withUniqueName() : .general
+  }()
+  #else
+  let pasteboard = NSPasteboard.general
+  #endif
 
   private var timer: Timer?
 
