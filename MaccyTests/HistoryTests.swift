@@ -33,6 +33,14 @@ extension SharedStateTests {
       #expect(history.items.toArray() == [])
     }
 
+    @Test("Adding first item selects it when nothing is selected")
+    func addingFirstItemSelectsIt() {
+      AppState.shared.navigator.select(item: nil)
+      #expect(AppState.shared.navigator.leadHistoryItem == nil)
+      let first = history.add(historyItem("first"))
+      #expect(AppState.shared.navigator.leadHistoryItem == first)
+    }
+
     @Test("Adding")
     func adding() {
       let first = history.add(historyItem("foo"))

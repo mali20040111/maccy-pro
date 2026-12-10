@@ -295,6 +295,11 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     } else {
       updateSearchResults()
     }
+    if AppState.shared.navigator.leadHistoryItem == nil,
+       AppState.shared.footer.selectedItem == nil,
+       let first = firstUnpinnedItem ?? firstPinnedItem {
+      AppState.shared.navigator.select(item: first)
+    }
     return itemDecorator
   }
 

@@ -29,6 +29,7 @@ private struct FooterActionButton: View {
   let title: String
   let keys: [String]
   var isPrimary: Bool = false
+  var isDisabled: Bool = false
   let action: () -> Void
 
   @State private var isHovered = false
@@ -45,10 +46,12 @@ private struct FooterActionButton: View {
       .padding(.vertical, 4)
       .background(
         RoundedRectangle(cornerRadius: 6, style: .continuous)
-          .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
+          .fill(!isDisabled && isHovered ? Color.primary.opacity(0.08) : Color.clear)
       )
+      .opacity(isDisabled ? 0.4 : 1)
     }
     .buttonStyle(.plain)
+    .disabled(isDisabled)
     .excludeFromWindowMovableByBackground()
     .onHover { hovering in
       isHovered = hovering
@@ -225,31 +228,34 @@ struct FooterView: View {
           appState.deleteSelection()
         }
       } else {
-        if let selectedItem = appState.navigator.leadHistoryItem {
-          FooterActionButton(
-            title: pasteByDefault ? "Paste" : "Copy",
-            keys: ["↵"],
-            isPrimary: true
-          ) {
-            appState.select(flags: [])
-          }
+        let selectedItem = appState.navigator.leadHistoryItem
+        let noSelection = selectedItem == nil
 
-          if pasteByDefault {
-            FooterActionButton(title: "Copy", keys: ["⌘", "C"]) {
-              appState.history.copyOnly(selectedItem)
-            }
-          }
+        FooterActionButton(
+          title: pasteByDefault ? "Paste" : "Copy",
+          keys: ["↵"],
+          isPrimary: !noSelection,
+          isDisabled: noSelection
+        ) {
+          appState.select(flags: [])
+        }
 
-          FooterActionButton(title: "Delete", keys: ["⌃", "X"]) {
-            appState.deleteSelection()
+        if pasteByDefault {
+          FooterActionButton(title: "Copy", keys: ["⌘", "C"], isDisabled: noSelection) {
+            appState.history.copyOnly(selectedItem)
           }
+        }
 
-          FooterActionButton(
-            title: selectedItem.isPinned ? "Unpin" : "Pin",
-            keys: ["⌥", "P"]
-          ) {
-            appState.togglePin()
-          }
+        FooterActionButton(title: "Delete", keys: ["⌃", "X"], isDisabled: noSelection) {
+          appState.deleteSelection()
+        }
+
+        FooterActionButton(
+          title: selectedItem?.isPinned == true ? "Unpin" : "Pin",
+          keys: ["⌥", "P"],
+          isDisabled: noSelection
+        ) {
+          appState.togglePin()
         }
 
         if appState.history.totalCount > 0 {

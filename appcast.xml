@@ -6,6 +6,28 @@
     <description>Most recent changes with links to updates.</description>
     <language>en</language>
     <item>
+      <title>1.0.2</title>
+      <description>
+        <![CDATA[
+          <ul>
+            <li>Kept footer shortcut hints visible (dimmed when empty) and auto-selected the first copied item when history was empty.</li>
+            <li>Fixed stale search highlights and active type filter refreshes after editing items, plus full-history updates for image height, special symbols, and history size changes.</li>
+            <li>Hardened selection restoration across reloads, duplicate-pin order preservation, and consistent UTF-8 BOM handling in text previews.</li>
+          </ul>
+        ]]>
+      </description>
+      <pubDate>Thu, 10 Dec 2026 15:27:42 +0800</pubDate>
+      <releaseNotesLink>https://github.com/mali20040111/maccy-pro/releases/tag/v1.0.2</releaseNotesLink>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://github.com/mali20040111/maccy-pro/releases/download/v1.0.2/Maccy.app.zip"
+        sparkle:version="3"
+        sparkle:shortVersionString="1.0.2"
+        length="5546869"
+        type="application/octet-stream"
+      />
+    </item>
+    <item>
       <title>1.0.1</title>
       <description>
         <![CDATA[
