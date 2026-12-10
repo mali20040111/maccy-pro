@@ -69,15 +69,6 @@ struct FooterView: View {
     appState.history.pinnedItems.count + appState.history.unpinnedItems.count
   }
 
-  private func triggerFooterItem(named title: String) {
-    guard let item = footer.items.first(where: { $0.title == title }) else { return }
-    if item.confirmation != nil, Defaults[.suppressClearAlert] == false {
-      item.showConfirmation = true
-    } else {
-      item.action()
-    }
-  }
-
   var body: some View {
     HStack(spacing: 8) {
       // Left status summary + stable-order indicator
@@ -142,15 +133,6 @@ struct FooterView: View {
           .help("macOS Accessibility permission is required for Enter auto-paste. Click to open Settings.")
         }
       }
-
-      // Keep confirmation alert hooks mounted for ⌘⌥⌫ / ⌘⌥⇧⌫ shortcuts
-      ZStack {
-        if footer.items.count > 1 {
-          ConfirmationView(item: footer.items[0]) { EmptyView() }
-          ConfirmationView(item: footer.items[1]) { EmptyView() }
-        }
-      }
-      .frame(width: 0, height: 0)
 
       Spacer()
 
@@ -226,15 +208,19 @@ struct FooterView: View {
         Divider()
 
         Button(role: .destructive) {
-          triggerFooterItem(named: "clear")
+          DispatchQueue.main.async {
+            appState.confirmClearHistory(includePinned: false)
+          }
         } label: {
           Label("Clear History (⌘⌥⌫)", systemImage: "trash")
         }
 
         Button(role: .destructive) {
-          triggerFooterItem(named: "clear_all")
+          DispatchQueue.main.async {
+            appState.confirmClearHistory(includePinned: true)
+          }
         } label: {
-          Label("Clear All Including Pinned", systemImage: "trash.fill")
+          Label("Clear All Including Pinned (⌘⌥⇧⌫)", systemImage: "trash.fill")
         }
 
         Divider()

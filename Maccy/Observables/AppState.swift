@@ -18,8 +18,9 @@ class AppState: Sendable {
 
   var isPreviewVisible: Bool = true
   var isEditingItem: Bool = false
+  var isPresentingAlert: Bool = false
   var suppressPopupAutoClose: Bool {
-    navigator.isDragAndDropInProgress || isEditingItem
+    navigator.isDragAndDropInProgress || isEditingItem || isPresentingAlert
   }
 
   @MainActor
@@ -59,9 +60,10 @@ class AppState: Sendable {
         history.select(navigator.selection.first, flags: modifierFlags)
       }
     } else if let item = footer.selectedItem {
-      // TODO: Use item.suppressConfirmation, but it's not updated!
-      if item.confirmation != nil, Defaults[.suppressClearAlert] == false {
-        item.showConfirmation = true
+      if item.title == "clear" {
+        confirmClearHistory(includePinned: false)
+      } else if item.title == "clear_all" {
+        confirmClearHistory(includePinned: true)
       } else {
         item.action()
       }
@@ -96,6 +98,41 @@ class AppState: Sendable {
         history.delete(item)
       }
       navigator.select(item: nextUnselectedItem)
+    }
+  }
+
+  @MainActor
+  func confirmClearHistory(includePinned: Bool) {
+    let action: () -> Void = includePinned ? history.clearAll : history.clear
+    if Defaults[.suppressClearAlert] {
+      action()
+      return
+    }
+
+    guard !isPresentingAlert else { return }
+    isPresentingAlert = true
+    defer { isPresentingAlert = false }
+
+    let alert = NSAlert()
+    alert.alertStyle = .warning
+    alert.messageText = NSLocalizedString("clear_alert_message", comment: "")
+    alert.informativeText = NSLocalizedString("clear_alert_comment", comment: "")
+    let confirmButton = alert.addButton(withTitle: NSLocalizedString("clear_alert_confirm", comment: ""))
+    confirmButton.hasDestructiveAction = true
+    alert.addButton(withTitle: NSLocalizedString("clear_alert_cancel", comment: ""))
+    alert.showsSuppressionButton = true
+
+    NSApp.activate(ignoringOtherApps: true)
+    let response = alert.runModal()
+
+    if alert.suppressionButton?.state == .on {
+      Defaults[.suppressClearAlert] = true
+    }
+
+    if response == .alertFirstButtonReturn {
+      action()
+    } else {
+      appDelegate?.panel.makeKeyAndOrderFront(nil)
     }
   }
 

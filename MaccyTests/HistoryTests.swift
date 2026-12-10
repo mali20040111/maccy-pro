@@ -461,6 +461,31 @@ extension SharedStateTests {
       #expect(elapsed < .milliseconds(150))
     }
 
+    @Test("Clear history shortcuts map for delete and forwardDelete")
+    func clearHistoryShortcuts() {
+      #expect(KeyChord(.delete, [.command, .option]) == .clearHistory)
+      #expect(KeyChord(.forwardDelete, [.command, .option]) == .clearHistory)
+      #expect(KeyChord(.delete, [.command, .option, .shift]) == .clearHistoryAll)
+      #expect(KeyChord(.forwardDelete, [.command, .option, .shift]) == .clearHistoryAll)
+    }
+
+    @Test("confirmClearHistory clears immediately when alert is suppressed")
+    func confirmClearHistoryWhenSuppressed() {
+      let savedSuppress = Defaults[.suppressClearAlert]
+      defer { Defaults[.suppressClearAlert] = savedSuppress }
+      Defaults[.suppressClearAlert] = true
+
+      let pinned = history.add(historyItem("keep"))
+      history.togglePin(pinned)
+      history.add(historyItem("drop"))
+
+      AppState.shared.confirmClearHistory(includePinned: false)
+      #expect(history.items.toArray() == [pinned])
+
+      AppState.shared.confirmClearHistory(includePinned: true)
+      #expect(history.items.toArray().isEmpty)
+    }
+
     @Test("Removing unpersistable contents")
     func removingUnpersistableContents() throws {
       let live = history.add(historyItem("live"))

@@ -109,23 +109,40 @@ class Popup {
   }
 
   private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-    // Intercept Return / Keypad Enter reliably at AppKit level for our nonactivatingPanel
-    // unless a modal/sheet is presented or an IME is actively composing marked text.
+    // Intercept Return and Clear History shortcuts reliably at AppKit level for our
+    // nonactivatingPanel before the search TextField's field editor can swallow them.
     if !isClosed(),
-       (event.keyCode == 36 || event.keyCode == 76),
        let panel = AppState.shared.appDelegate?.panel,
        event.window == panel,
        panel.attachedSheet == nil,
-       NSApp.alertWindow == nil {
-      let isComposingIME = (AppState.shared.activeFirstResponder as? NSTextInputClient)?.hasMarkedText() ?? false
-      if !isComposingIME {
-        let modifierFlags = event.modifierFlags
-          .intersection(.deviceIndependentFlagsMask)
-          .subtracting([.capsLock, .numericPad, .function])
-        Task { @MainActor in
-          AppState.shared.select(flags: modifierFlags)
+       NSApp.alertWindow == nil,
+       !AppState.shared.isPresentingAlert {
+      if event.keyCode == 36 || event.keyCode == 76 {
+        let isComposingIME = (AppState.shared.activeFirstResponder as? NSTextInputClient)?.hasMarkedText() ?? false
+        if !isComposingIME {
+          let modifierFlags = event.modifierFlags
+            .intersection(.deviceIndependentFlagsMask)
+            .subtracting([.capsLock, .numericPad, .function])
+          Task { @MainActor in
+            AppState.shared.select(flags: modifierFlags)
+          }
+          return nil
+        }
+      }
+
+      switch KeyChord(event) {
+      case .clearHistory:
+        DispatchQueue.main.async {
+          AppState.shared.confirmClearHistory(includePinned: false)
         }
         return nil
+      case .clearHistoryAll:
+        DispatchQueue.main.async {
+          AppState.shared.confirmClearHistory(includePinned: true)
+        }
+        return nil
+      default:
+        break
       }
     }
 

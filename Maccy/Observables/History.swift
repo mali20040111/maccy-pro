@@ -409,6 +409,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     try? Storage.shared.context.save()
 
     Clipboard.shared.clear()
+    AppState.shared.navigator.select(item: firstPinnedItem)
     AppState.shared.popup.close()
   }
 
@@ -440,6 +441,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     try? Storage.shared.context.save()
 
     Clipboard.shared.clear()
+    AppState.shared.navigator.select(item: nil)
     AppState.shared.popup.close()
   }
 

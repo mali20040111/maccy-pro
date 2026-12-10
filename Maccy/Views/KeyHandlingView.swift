@@ -9,20 +9,6 @@ struct KeyHandlingView<Content: View>: View {
 
   @Environment(AppState.self) private var appState
 
-  private func triggerFooterAction(_ title: String) -> KeyPress.Result {
-    guard let item = appState.footer.items.first(where: { $0.title == title }),
-          item.confirmation != nil,
-          let suppressConfirmation = item.suppressConfirmation else {
-      return .ignored
-    }
-    if suppressConfirmation.wrappedValue {
-      item.action()
-    } else {
-      item.showConfirmation = true
-    }
-    return .handled
-  }
-
   private func navigate(_ action: () -> Void, requiresMultiSelect: Bool = false) -> KeyPress.Result {
     guard NSApp.characterPickerWindow == nil else { return .ignored }
     if requiresMultiSelect && !appState.multiSelectionEnabled { return .ignored }
@@ -43,9 +29,15 @@ struct KeyHandlingView<Content: View>: View {
 
         switch KeyChord(NSApp.currentEvent) {
         case .clearHistory:
-          return triggerFooterAction("clear")
+          DispatchQueue.main.async {
+            appState.confirmClearHistory(includePinned: false)
+          }
+          return .handled
         case .clearHistoryAll:
-          return triggerFooterAction("clear_all")
+          DispatchQueue.main.async {
+            appState.confirmClearHistory(includePinned: true)
+          }
+          return .handled
         case .clearSearch:
           searchQuery = ""
           return .handled
