@@ -118,9 +118,14 @@ struct StorageSettingsPane: View {
           }
         }
         .labelsHidden()
-        .frame(width: 160, alignment: .leading)
+        .frame(width: 260, alignment: .leading)
         .help(Text("SortByTooltip", tableName: "StorageSettings"))
         .accessibilityLabel(Text("SortBy", tableName: "StorageSettings"))
+
+        Text(sortBy.detailDescription)
+          .fixedSize(horizontal: false, vertical: true)
+          .controlSize(.small)
+          .foregroundStyle(.gray)
       }
     }
   }

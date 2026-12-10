@@ -64,6 +64,7 @@ struct HistoryItemView: View {
     }
     .accessibilityIdentifier("copy-history-item")
     .buttonAction(performSelect)
+    .historyItemContextMenu(for: item)
     .onAppear {
       item.ensureThumbnailImage()
     }

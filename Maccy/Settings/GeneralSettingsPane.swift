@@ -105,11 +105,34 @@ struct GeneralSettingsPane: View {
         .controlSize(.small)
       }
 
-      Settings.Section(title: "") {
+      Settings.Section(title: "", bottomDivider: true) {
         if let notificationsURL = notificationsURL {
           Link(destination: notificationsURL, label: {
             Text("NotificationsAndSounds", tableName: "GeneralSettings")
           })
+        }
+      }
+
+      Settings.Section(title: "") {
+        HStack(spacing: 10) {
+          Button {
+            AppState.shared.openAbout()
+          } label: {
+            Text(NSLocalizedString("about", value: "About Maccy", comment: ""))
+          }
+
+          Button {
+            AppState.shared.quit()
+          } label: {
+            Text(NSLocalizedString("quit", value: "Quit Maccy", comment: ""))
+          }
+
+          if let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String {
+            Spacer()
+            Text("v\(version)")
+              .foregroundStyle(.secondary)
+              .controlSize(.small)
+          }
         }
       }
     }

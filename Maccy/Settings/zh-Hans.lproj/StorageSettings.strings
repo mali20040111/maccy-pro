@@ -8,7 +8,13 @@
 "SizeTooltip" = "保留条历史记录。\n默认: 200。";
 "CurrentSizeTooltip" = "磁盘上的当前大小。";
 "SortBy" = "排序方式：";
-"LastCopiedAt" = "上次复制时间";
-"FirstCopiedAt" = "首次复制时间";
-"NumberOfCopies" = "复制次数";
-"SortByTooltip" = "默认：上次复制时间。";
+"FirstCopiedAt" = "固定顺序（粘贴不改变位置）";
+"LastCopiedAt" = "最近使用优先（粘贴后移到顶部）";
+"NumberOfCopies" = "常用优先（按使用次数排序）";
+"FirstCopiedAtShort" = "固定顺序";
+"LastCopiedAtShort" = "最近优先";
+"NumberOfCopiesShort" = "常用优先";
+"FirstCopiedAtDescription" = "粘贴历史条目后顺序保持不变，适合按顺序连续粘贴多条内容。";
+"LastCopiedAtDescription" = "每次粘贴或重新复制条目后，自动将其提到列表最前面。";
+"NumberOfCopiesDescription" = "使用或复制次数越多的条目越靠前。";
+"SortByTooltip" = "默认：固定顺序（粘贴不改变位置）。";

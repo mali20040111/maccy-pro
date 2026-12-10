@@ -5,20 +5,68 @@ import Defaults
 // swiftlint:disable type_name
 class Sorter {
   enum By: String, CaseIterable, Identifiable, CustomStringConvertible, Defaults.Serializable {
-    case lastCopiedAt
     case firstCopiedAt
+    case lastCopiedAt
     case numberOfCopies
 
     var id: Self { self }
 
     var description: String {
       switch self {
-      case .lastCopiedAt:
-        return NSLocalizedString("LastCopiedAt", tableName: "StorageSettings", comment: "")
       case .firstCopiedAt:
         return NSLocalizedString("FirstCopiedAt", tableName: "StorageSettings", comment: "")
+      case .lastCopiedAt:
+        return NSLocalizedString("LastCopiedAt", tableName: "StorageSettings", comment: "")
       case .numberOfCopies:
         return NSLocalizedString("NumberOfCopies", tableName: "StorageSettings", comment: "")
+      }
+    }
+
+    var shortTitle: String {
+      switch self {
+      case .firstCopiedAt:
+        return NSLocalizedString("FirstCopiedAtShort", tableName: "StorageSettings", value: "Order Locked", comment: "")
+      case .lastCopiedAt:
+        return NSLocalizedString("LastCopiedAtShort", tableName: "StorageSettings", value: "Recent First", comment: "")
+      case .numberOfCopies:
+        return NSLocalizedString("NumberOfCopiesShort", tableName: "StorageSettings", value: "Most Used", comment: "")
+      }
+    }
+
+    var detailDescription: String {
+      switch self {
+      case .firstCopiedAt:
+        return NSLocalizedString(
+          "FirstCopiedAtDescription",
+          tableName: "StorageSettings",
+          value: "Pasting an item keeps its exact position in the list — ideal for pasting multiple items in order.",
+          comment: ""
+        )
+      case .lastCopiedAt:
+        return NSLocalizedString(
+          "LastCopiedAtDescription",
+          tableName: "StorageSettings",
+          value: "Pasting or re-copying an item moves it to the top of the list.",
+          comment: ""
+        )
+      case .numberOfCopies:
+        return NSLocalizedString(
+          "NumberOfCopiesDescription",
+          tableName: "StorageSettings",
+          value: "Items you paste or copy most frequently stay near the top.",
+          comment: ""
+        )
+      }
+    }
+
+    var symbolName: String {
+      switch self {
+      case .firstCopiedAt:
+        return "lock.fill"
+      case .lastCopiedAt:
+        return "clock.arrow.circlepath"
+      case .numberOfCopies:
+        return "chart.bar.fill"
       }
     }
   }

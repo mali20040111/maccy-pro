@@ -146,7 +146,8 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   override func close() {
     super.close()
     let appState = AppState.shared
-    appState.isEditingItem = false
+    appState.finishEditing()
+    appState.isContextMenuOpen = false
     appState.pendingClearConfirmation = nil
     appState.navigator.isDragAndDropInProgress = false
     appState.navigator.isManualMultiSelect = false

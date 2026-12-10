@@ -335,6 +335,17 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  func paste(_ item: HistoryItemDecorator?, removeFormatting: Bool = false) {
+    guard let item else { return }
+    AppState.shared.popup.close()
+    Clipboard.shared.copy(item.item, removeFormatting: removeFormatting)
+    Clipboard.shared.paste()
+    Task {
+      searchQuery = ""
+    }
+  }
+
+  @MainActor
   func copySelectedItems(_ selectedItems: [HistoryItemDecorator]) {
     guard !selectedItems.isEmpty else { return }
     if selectedItems.count == 1 {

@@ -8,7 +8,13 @@
 "SizeTooltip" = "Number of history items to keep.\nDefault: 200.";
 "CurrentSizeTooltip" = "Current size on disk.";
 "SortBy" = "Sort by:";
-"LastCopiedAt" = "Time of last copy";
-"FirstCopiedAt" = "Time of first copy";
-"NumberOfCopies" = "Number of copies";
-"SortByTooltip" = "Default: Time of last copy.";
+"FirstCopiedAt" = "Order Locked (keep copy order)";
+"LastCopiedAt" = "Recent First (move pasted to top)";
+"NumberOfCopies" = "Most Used (most copied first)";
+"FirstCopiedAtShort" = "Order Locked";
+"LastCopiedAtShort" = "Recent First";
+"NumberOfCopiesShort" = "Most Used";
+"FirstCopiedAtDescription" = "Pasting an item keeps its exact position in the list — ideal for pasting multiple items in order.";
+"LastCopiedAtDescription" = "Pasting or re-copying an item moves it to the top of the list.";
+"NumberOfCopiesDescription" = "Items you paste or copy most frequently stay near the top.";
+"SortByTooltip" = "Default: Order Locked (keep copy order).";

@@ -94,7 +94,7 @@ struct FooterView: View {
   @Default(.pasteByDefault) private var pasteByDefault
   @Default(.sortBy) private var sortBy
   @State private var accessibilityAllowed = Accessibility.isAllowed
-  @State private var isMoreHovered = false
+  @State private var isSortHovered = false
 
   private var visibleCount: Int {
     appState.history.pinnedItems.count + appState.history.unpinnedItems.count
@@ -130,18 +130,45 @@ struct FooterView: View {
           .padding(.horizontal, 7)
           .padding(.vertical, 2.5)
           .background(Color.accentColor.opacity(0.14), in: Capsule())
-        } else if sortBy == .firstCopiedAt {
-          HStack(spacing: 3) {
-            Image(systemName: "lock.fill")
-              .font(.system(size: 8.5))
-            Text("Order Locked")
-              .font(.system(size: 10, weight: .medium))
+        } else {
+          Menu {
+            ForEach(Sorter.By.allCases) { mode in
+              Button {
+                sortBy = mode
+              } label: {
+                if sortBy == mode {
+                  Label(mode.description, systemImage: "checkmark")
+                } else {
+                  Text(mode.description)
+                }
+              }
+            }
+          } label: {
+            HStack(spacing: 3.5) {
+              Image(systemName: sortBy.symbolName)
+                .font(.system(size: 8.5, weight: .medium))
+              Text(sortBy.shortTitle)
+                .font(.system(size: 10, weight: .medium))
+              Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 7.5, weight: .semibold))
+                .opacity(0.65)
+            }
+            .foregroundStyle(isSortHovered ? .primary : .secondary)
+            .padding(.horizontal, 6.5)
+            .padding(.vertical, 2.5)
+            .background(
+              Color.primary.opacity(isSortHovered ? 0.11 : 0.06),
+              in: Capsule()
+            )
           }
-          .foregroundStyle(.secondary)
-          .padding(.horizontal, 6)
-          .padding(.vertical, 2)
-          .background(Color.primary.opacity(0.06), in: Capsule())
-          .help("Items keep their original copy order when pasted")
+          .menuStyle(.borderlessButton)
+          .menuIndicator(.hidden)
+          .fixedSize()
+          .excludeFromWindowMovableByBackground()
+          .onHover { hovering in
+            isSortHovered = hovering
+          }
+          .help("\(sortBy.detailDescription) Click to switch sort order.")
         }
 
         if pasteByDefault && !accessibilityAllowed {
@@ -272,52 +299,9 @@ struct FooterView: View {
         .frame(height: 14)
         .overlay(Color.primary.opacity(0.12))
 
-      // Decoupled Settings button (1-click) and More menu (secondary app actions only)
-      HStack(spacing: 2) {
-        FooterIconButton(systemImage: "gearshape", help: "Settings… (⌘,)") {
-          appState.openPreferences()
-        }
-
-        Menu {
-          if appState.history.hasPinnedItems {
-            Button(role: .destructive) {
-              appState.requestClearHistory(includePinned: true)
-            } label: {
-              Label("Clear All Including Pinned (⌘⌥⇧⌫)", systemImage: "trash.fill")
-            }
-
-            Divider()
-          }
-
-          Button {
-            appState.openAbout()
-          } label: {
-            Label("About Maccy", systemImage: "info.circle")
-          }
-
-          Button {
-            appState.quit()
-          } label: {
-            Label("Quit Maccy (⌘Q)", systemImage: "power")
-          }
-        } label: {
-          Image(systemName: "ellipsis.circle")
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundStyle(isMoreHovered ? .primary : .secondary)
-            .frame(width: 24, height: 24)
-            .background(
-              RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(isMoreHovered ? Color.primary.opacity(0.08) : Color.clear)
-            )
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .excludeFromWindowMovableByBackground()
-        .onHover { hovering in
-          isMoreHovered = hovering
-        }
-        .help("More")
+      // Single Settings button (About & Quit live inside Settings)
+      FooterIconButton(systemImage: "gearshape", help: "Settings… (⌘,)") {
+        appState.openPreferences()
       }
     }
     .padding(.horizontal, 14)

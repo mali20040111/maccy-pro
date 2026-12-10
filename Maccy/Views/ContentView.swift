@@ -117,6 +117,11 @@ struct ContentView: View {
     .onChange(of: appState.isEditingItem) { _, isEditingItem in
       searchFocused = !isEditingItem
     }
+    .sheet(item: $appState.editingItem, onDismiss: {
+      appState.finishEditing()
+    }) { item in
+      ItemEditorView(for: item)
+    }
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) {
       guard !appState.isEditingItem else { return }
 

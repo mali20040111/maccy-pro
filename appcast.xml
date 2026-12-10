@@ -6,6 +6,29 @@
     <description>Most recent changes with links to updates.</description>
     <language>en</language>
     <item>
+      <title>1.0.3</title>
+      <description>
+        <![CDATA[
+          <ul>
+            <li>Added native right-click (and Ctrl+Click) context menu on history rows with single-item and multi-select actions (Paste, Paste Without Formatting, Copy, Pin/Unpin, Edit, Open Link, Copy Extracted Text, Delete — never Clear All).</li>
+            <li>Made the footer sort badge clickable to switch between Order Locked, Recent First, and Most Used directly.</li>
+            <li>Removed the redundant footer More button and moved About Maccy and Quit Maccy into General Settings.</li>
+            <li>Rewrote Storage Sort By labels and live descriptions in English and Simplified Chinese for clarity.</li>
+          </ul>
+        ]]>
+      </description>
+      <pubDate>Thu, 10 Dec 2026 15:50:00 +0800</pubDate>
+      <releaseNotesLink>https://github.com/mali20040111/maccy-pro/releases/tag/v1.0.3</releaseNotesLink>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://github.com/mali20040111/maccy-pro/releases/download/v1.0.3/Maccy.app.zip"
+        sparkle:version="4"
+        sparkle:shortVersionString="1.0.3"
+        length="5574121"
+        type="application/octet-stream"
+      />
+    </item>
+    <item>
       <title>1.0.2</title>
       <description>
         <![CDATA[

@@ -22,10 +22,22 @@ class AppState: Sendable {
   }
 
   var isPreviewVisible: Bool = true
-  var isEditingItem: Bool = false
+  var editingItem: HistoryItemDecorator?
+  var isEditingItem: Bool { editingItem != nil }
+  var isContextMenuOpen: Bool = false
   var pendingClearConfirmation: ClearConfirmationMode?
   var suppressPopupAutoClose: Bool {
-    navigator.isDragAndDropInProgress || isEditingItem
+    navigator.isDragAndDropInProgress || isEditingItem || isContextMenuOpen
+  }
+
+  @MainActor
+  func beginEditing(_ item: HistoryItemDecorator) {
+    editingItem = item
+  }
+
+  @MainActor
+  func finishEditing() {
+    editingItem = nil
   }
 
   @MainActor

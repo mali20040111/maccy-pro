@@ -541,6 +541,47 @@ extension SharedStateTests {
       navigator.select(item: nil)
     }
 
+    @Test("Context menu builds single-item and multi-select actions without Clear All")
+    func contextMenuActions() {
+      let link = history.add(historyItem("https://example.com"))
+      let text = history.add(historyItem("plain note"))
+      let appState = AppState.shared
+
+      appState.navigator.select(item: link)
+      let singleMenu = HistoryItemContextMenuBuilder.buildMenu(for: link, appState: appState)
+      let singleTitles = singleMenu.items.compactMap { $0.isSeparatorItem ? nil : $0.title }
+      #expect(singleTitles.contains("Paste"))
+      #expect(singleTitles.contains("Copy"))
+      #expect(singleTitles.contains("Pin"))
+      #expect(singleTitles.contains("Edit…"))
+      #expect(singleTitles.contains("Open Link"))
+      #expect(singleTitles.contains("Delete"))
+      #expect(!singleTitles.contains(where: { $0.localizedCaseInsensitiveContains("clear") }))
+
+      appState.navigator.addToSelection(item: text)
+      let multiMenu = HistoryItemContextMenuBuilder.buildMenu(for: link, appState: appState)
+      let multiTitles = multiMenu.items.compactMap { $0.isSeparatorItem ? nil : $0.title }
+      #expect(multiTitles.contains("Paste Queue (2)"))
+      #expect(multiTitles.contains("Paste All (2)"))
+      #expect(multiTitles.contains("Copy (2)"))
+      #expect(multiTitles.contains("Pin (2)"))
+      #expect(multiTitles.contains("Delete (2 items)"))
+      #expect(!multiTitles.contains(where: { $0.localizedCaseInsensitiveContains("clear") }))
+
+      history.togglePin(link)
+      appState.navigator.select(item: link)
+      appState.navigator.addToSelection(item: text)
+      let mixedMenu = HistoryItemContextMenuBuilder.buildMenu(for: link, appState: appState)
+      let pinItem = mixedMenu.items.first { $0.title == "Pin (2)" }
+      #expect(pinItem?.isEnabled == false)
+
+      appState.beginEditing(text)
+      #expect(appState.isEditingItem)
+      #expect(appState.suppressPopupAutoClose)
+      appState.finishEditing()
+      #expect(!appState.isEditingItem)
+    }
+
     @Test("Reassigning one duplicate pin preserves original pin order for the remaining item")
     func updateDuplicatePinPreservesOrder() async throws {
       let first = historyItem("first")
