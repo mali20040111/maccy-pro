@@ -5,13 +5,13 @@ private struct KeycapBadge: View {
   let keys: [String]
 
   var body: some View {
-    HStack(spacing: 3) {
+    HStack(spacing: 2) {
       ForEach(keys, id: \.self) { key in
         Text(key)
           .font(.system(size: 10, weight: .semibold, design: .rounded))
           .foregroundStyle(.secondary)
-          .padding(.horizontal, 5)
-          .frame(minWidth: 18, minHeight: 18)
+          .padding(.horizontal, 4.5)
+          .frame(minWidth: 17, minHeight: 17)
           .background(
             RoundedRectangle(cornerRadius: 4, style: .continuous)
               .fill(Color.primary.opacity(0.08))
@@ -35,13 +35,13 @@ private struct FooterActionButton: View {
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 6) {
+      HStack(spacing: 5) {
         Text(title)
           .font(.system(size: 12, weight: isPrimary ? .semibold : .medium))
           .foregroundStyle(isPrimary ? .primary : .secondary)
         KeycapBadge(keys: keys)
       }
-      .padding(.horizontal, 7)
+      .padding(.horizontal, 6)
       .padding(.vertical, 4)
       .background(
         RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -56,6 +56,33 @@ private struct FooterActionButton: View {
   }
 }
 
+private struct FooterIconButton: View {
+  let systemImage: String
+  let help: String
+  let action: () -> Void
+
+  @State private var isHovered = false
+
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: systemImage)
+        .font(.system(size: 12.5, weight: .medium))
+        .foregroundStyle(isHovered ? .primary : .secondary)
+        .frame(width: 24, height: 24)
+        .background(
+          RoundedRectangle(cornerRadius: 6, style: .continuous)
+            .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
+        )
+    }
+    .buttonStyle(.plain)
+    .excludeFromWindowMovableByBackground()
+    .onHover { hovering in
+      isHovered = hovering
+    }
+    .help(help)
+  }
+}
+
 struct FooterView: View {
   @Bindable var footer: Footer
 
@@ -64,13 +91,14 @@ struct FooterView: View {
   @Default(.pasteByDefault) private var pasteByDefault
   @Default(.sortBy) private var sortBy
   @State private var accessibilityAllowed = Accessibility.isAllowed
+  @State private var isMoreHovered = false
 
   private var visibleCount: Int {
     appState.history.pinnedItems.count + appState.history.unpinnedItems.count
   }
 
   var body: some View {
-    HStack(spacing: 8) {
+    HStack(spacing: 6) {
       // Left status summary + stable-order indicator
       HStack(spacing: 6) {
         Image(systemName: "doc.on.clipboard")
@@ -194,64 +222,77 @@ struct FooterView: View {
         }
       }
 
+      if !appState.navigator.isMultiSelectInProgress && appState.history.totalCount > 0 {
+        FooterActionButton(title: "Clear All", keys: ["⌘", "⌥", "⌫"]) {
+          let includePinned = NSEvent.modifierFlags.contains(.shift)
+          DispatchQueue.main.async {
+            appState.confirmClearHistory(includePinned: includePinned)
+          }
+        }
+        .help("Clear history (⌘⌥⌫). Hold ⇧ to also clear pinned items (⌘⌥⇧⌫).")
+      }
+
       Divider()
         .frame(height: 14)
         .overlay(Color.primary.opacity(0.12))
 
-      Menu {
-        Button {
+      // Decoupled Settings button (1-click) and More menu (other app actions)
+      HStack(spacing: 2) {
+        FooterIconButton(systemImage: "gearshape", help: "Settings… (⌘,)") {
           appState.openPreferences()
-        } label: {
-          Label("Settings… (⌘,)", systemImage: "gearshape")
         }
 
-        Divider()
+        Menu {
+          if appState.history.totalCount > 0 {
+            Button(role: .destructive) {
+              DispatchQueue.main.async {
+                appState.confirmClearHistory(includePinned: false)
+              }
+            } label: {
+              Label("Clear History (⌘⌥⌫)", systemImage: "trash")
+            }
 
-        Button(role: .destructive) {
-          DispatchQueue.main.async {
-            appState.confirmClearHistory(includePinned: false)
+            Button(role: .destructive) {
+              DispatchQueue.main.async {
+                appState.confirmClearHistory(includePinned: true)
+              }
+            } label: {
+              Label("Clear All Including Pinned (⌘⌥⇧⌫)", systemImage: "trash.fill")
+            }
+
+            Divider()
+          }
+
+          Button {
+            appState.openAbout()
+          } label: {
+            Label("About Maccy", systemImage: "info.circle")
+          }
+
+          Button {
+            appState.quit()
+          } label: {
+            Label("Quit Maccy (⌘Q)", systemImage: "power")
           }
         } label: {
-          Label("Clear History (⌘⌥⌫)", systemImage: "trash")
-        }
-
-        Button(role: .destructive) {
-          DispatchQueue.main.async {
-            appState.confirmClearHistory(includePinned: true)
-          }
-        } label: {
-          Label("Clear All Including Pinned (⌘⌥⇧⌫)", systemImage: "trash.fill")
-        }
-
-        Divider()
-
-        Button {
-          appState.openAbout()
-        } label: {
-          Label("About Maccy", systemImage: "info.circle")
-        }
-
-        Button {
-          appState.quit()
-        } label: {
-          Label("Quit Maccy (⌘Q)", systemImage: "power")
-        }
-      } label: {
-        HStack(spacing: 4) {
-          Text("Actions")
-            .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(.secondary)
           Image(systemName: "ellipsis.circle")
-            .font(.system(size: 12))
-            .foregroundStyle(.secondary)
+            .font(.system(size: 12.5, weight: .medium))
+            .foregroundStyle(isMoreHovered ? .primary : .secondary)
+            .frame(width: 24, height: 24)
+            .background(
+              RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(isMoreHovered ? Color.primary.opacity(0.08) : Color.clear)
+            )
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .excludeFromWindowMovableByBackground()
+        .onHover { hovering in
+          isMoreHovered = hovering
+        }
+        .help("More")
       }
-      .menuStyle(.borderlessButton)
-      .menuIndicator(.hidden)
-      .fixedSize()
-      .excludeFromWindowMovableByBackground()
     }
     .padding(.horizontal, 14)
     .frame(height: 38)
