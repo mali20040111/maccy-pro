@@ -65,6 +65,10 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     allPinnedItems.count + allUnpinnedItems.count
   }
 
+  var hasPinnedItems: Bool {
+    !allPinnedItems.isEmpty
+  }
+
   var items: ConcatenatedCollection<HistoryItemDecorator> {
     switch Defaults[.pinTo] {
     case .top:
@@ -123,6 +127,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private let pinManager = PinManager()
   private var allPinnedItems: [HistoryItemDecorator] { pinManager.pinnedItems }
   private var allUnpinnedItems: [HistoryItemDecorator] = []
+  private var allStoredItems: ConcatenatedCollection<HistoryItemDecorator> {
+    ConcatenatedCollection(allPinnedItems, allUnpinnedItems)
+  }
   private var filteredPinnedItems: [HistoryItemDecorator] = []
   private var filteredUnpinnedItems: [HistoryItemDecorator] = []
 
@@ -164,9 +171,15 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     Task {
       for await _ in Defaults.updates(.imageMaxHeight, initial: false) {
-        for item in items {
+        for item in allStoredItems {
           item.cleanupImages()
         }
+      }
+    }
+
+    Task {
+      for await size in Defaults.updates(.size, initial: false) {
+        limitHistorySize(to: size)
       }
     }
   }
@@ -204,6 +217,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     filteredUnpinnedItems.removeAll { excessIDs.contains($0.id) }
     sessionLog.removeValues { excessItems.contains($0.persistentModelID) }
     updateUnpinnedShortcuts()
+    if let lead = AppState.shared.navigator.leadHistoryItem, excessIDs.contains(lead.id) {
+      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+    }
   }
 
   @MainActor
@@ -631,6 +647,16 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  func refreshAfterEdit() {
+    guard isFiltering else { return }
+    updateSearchResults()
+    if let lead = AppState.shared.navigator.leadHistoryItem,
+       !items.contains(where: { $0.id == lead.id }) {
+      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+    }
+  }
+
+  @MainActor
   private func findSimilarItem(_ item: HistoryItem) -> HistoryItem? {
     if let duplicate = firstStoredItem(where: { $0.item != item && $0.item.supersedes(item) }) {
       return duplicate.item
@@ -644,15 +670,18 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   private func updateSearchResults() {
-    let typePinned = activeFilter == .all ? allPinnedItems : allPinnedItems.filter { $0.matches(filter: activeFilter) }
-    let typeUnpinned = activeFilter == .all ? allUnpinnedItems : allUnpinnedItems.filter { $0.matches(filter: activeFilter) }
-
     if searchQuery.isEmpty {
-      for item in typePinned where item.attributedTitle != nil { item.attributedTitle = nil }
-      for item in typeUnpinned where item.attributedTitle != nil { item.attributedTitle = nil }
-      filteredPinnedItems = typePinned
-      filteredUnpinnedItems = typeUnpinned
+      for item in allStoredItems where item.attributedTitle != nil { item.attributedTitle = nil }
+      if activeFilter == .all {
+        filteredPinnedItems.removeAll()
+        filteredUnpinnedItems.removeAll()
+      } else {
+        filteredPinnedItems = allPinnedItems.filter { $0.matches(filter: activeFilter) }
+        filteredUnpinnedItems = allUnpinnedItems.filter { $0.matches(filter: activeFilter) }
+      }
     } else {
+      let typePinned = activeFilter == .all ? allPinnedItems : allPinnedItems.filter { $0.matches(filter: activeFilter) }
+      let typeUnpinned = activeFilter == .all ? allUnpinnedItems : allUnpinnedItems.filter { $0.matches(filter: activeFilter) }
       filteredPinnedItems = filteredItems(
         from: search.search(string: searchQuery, within: typePinned)
       )
@@ -711,9 +740,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  private func updateTitlesForSpecialSymbols() {
-    for item in items where item.item.imageData == nil {
+  func updateTitlesForSpecialSymbols() {
+    for item in allStoredItems where item.item.imageData == nil {
       updateTitle(item: item, title: item.item.generateTitle())
+    }
+    if isFiltering {
+      updateSearchResults()
     }
   }
 

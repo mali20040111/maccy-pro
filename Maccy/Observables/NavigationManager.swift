@@ -99,23 +99,33 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   }
 
   func restoreSelectionAfterReload() {
+    hoverSelectionWhileKeyboardNavigating = nil
     let fallback = history.firstUnpinnedItem ?? history.firstPinnedItem
     guard !selection.isEmpty else {
       if footer.selectedItem == nil { select(item: fallback) }
       return
     }
 
-    let visible = Dictionary(uniqueKeysWithValues: history.items.map { ($0.item.persistentModelID, $0) })
+    let visible = Dictionary(
+      history.items.map { ($0.item.persistentModelID, $0) },
+      uniquingKeysWith: { first, _ in first }
+    )
     let restored = selection.items.compactMap { visible[$0.item.persistentModelID] }
     guard !restored.isEmpty else {
+      isManualMultiSelect = false
       select(item: fallback)
       return
     }
 
     let lead = leadHistoryItem.flatMap { visible[$0.item.persistentModelID] }
     selection = Selection(items: restored)
-    leadHistoryItem = lead ?? restored.last
-    scrollTarget = leadSelection
+    if footer.selectedItem != nil && leadHistoryItem == nil {
+      scrollTarget = nil
+    } else {
+      footer.selectedItem = nil
+      leadHistoryItem = lead ?? restored.last
+      scrollTarget = leadSelection
+    }
   }
 
   func addToSelection(item: HistoryItemDecorator) {

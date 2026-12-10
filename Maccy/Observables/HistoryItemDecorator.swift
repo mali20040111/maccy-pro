@@ -20,6 +20,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   var title: String = "" {
     didSet {
       guard title != oldValue else { return }
+      attributedTitle = nil
       invalidateTitleDerivedCaches()
     }
   }
@@ -270,6 +271,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     _hasRichText = nil
     _previewText = nil
     _textStats = nil
+    attributedTitle = nil
     invalidateTitleDerivedCaches()
     title = item.title
   }

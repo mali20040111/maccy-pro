@@ -188,6 +188,7 @@ struct FooterView: View {
           }
           .buttonStyle(.plain)
           .excludeFromWindowMovableByBackground()
+          .accessibilityIdentifier("confirmation-confirm")
 
           FooterActionButton(title: "Cancel", keys: ["Esc"]) {
             appState.cancelPendingClearHistory()
@@ -256,6 +257,7 @@ struct FooterView: View {
             let includePinned = NSEvent.modifierFlags.contains(.shift)
             appState.requestClearHistory(includePinned: includePinned)
           }
+          .accessibilityIdentifier("clear-history-button")
           .help("Clear history (⌘⌥⌫). Hold ⇧ to also clear pinned items (⌘⌥⇧⌫).")
         }
       }
@@ -271,7 +273,7 @@ struct FooterView: View {
         }
 
         Menu {
-          if !appState.history.pinnedItems.isEmpty {
+          if appState.history.hasPinnedItems {
             Button(role: .destructive) {
               appState.requestClearHistory(includePinned: true)
             } label: {

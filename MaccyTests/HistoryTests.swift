@@ -463,6 +463,92 @@ extension SharedStateTests {
       #expect(history.unpinnedItems.isEmpty)
     }
 
+    @Test("Editing an item refreshes active filter and advances selection when hidden")
+    func editingItemRefreshesFilterAndSelection() {
+      let remaining = history.add(historyItem("https://example.com/keep"))
+      let edited = history.add(historyItem("https://example.com/edit"))
+      history.activeFilter = .links
+      defer { history.activeFilter = .all }
+
+      AppState.shared.navigator.select(item: edited)
+      edited.item.title = "plain note"
+      edited.item.contents[0].value = "plain note".data(using: .utf8)
+      edited.refreshAfterEdit()
+      history.refreshAfterEdit()
+
+      #expect(history.unpinnedItems == [remaining])
+      #expect(AppState.shared.navigator.leadHistoryItem == remaining)
+    }
+
+    @Test("Special symbol title updates include items hidden by active filter")
+    func specialSymbolsUpdateHiddenItems() {
+      let savedShowSpecialSymbols = Defaults[.showSpecialSymbols]
+      defer {
+        Defaults[.showSpecialSymbols] = savedShowSpecialSymbols
+        history.activeFilter = .all
+      }
+
+      Defaults[.showSpecialSymbols] = false
+      let hidden = history.add(historyItem("line1\nline2"))
+      history.add(historyItem("https://example.com"))
+      history.activeFilter = .links
+
+      Defaults[.showSpecialSymbols] = true
+      history.updateTitlesForSpecialSymbols()
+
+      #expect(hidden.title == "line1⏎line2")
+    }
+
+    @Test("hasPinnedItems stays true when active filter hides pinned entries")
+    func hasPinnedItemsIgnoresFilter() {
+      let pinned = history.add(historyItem("ordinary text"))
+      history.togglePin(pinned)
+      history.activeFilter = .links
+      defer { history.activeFilter = .all }
+
+      #expect(history.pinnedItems.isEmpty)
+      #expect(history.hasPinnedItems)
+    }
+
+    @Test("Reload clears stale hover target and preserves footer focus during multi-select")
+    func reloadCleansNavigationState() async throws {
+      let first = history.add(historyItem("first"))
+      let second = history.add(historyItem("second"))
+      let navigator = AppState.shared.navigator
+
+      navigator.select(item: first)
+      navigator.addToSelection(item: second)
+      navigator.hoverSelectionWhileKeyboardNavigating = first.id
+      if let footerItem = AppState.shared.footer.items.first {
+        navigator.selectWithoutScrolling(footerItem: footerItem)
+      }
+
+      try await history.load()
+
+      #expect(navigator.hoverSelectionWhileKeyboardNavigating == nil)
+      #expect(navigator.selection.count == 2)
+      #expect(AppState.shared.footer.selectedItem != nil)
+      #expect(navigator.leadHistoryItem == nil)
+
+      navigator.select(item: nil)
+    }
+
+    @Test("Reassigning one duplicate pin preserves original pin order for the remaining item")
+    func updateDuplicatePinPreservesOrder() async throws {
+      let first = historyItem("first")
+      let second = historyItem("second")
+      first.pin = "b"
+      second.pin = "b"
+      Defaults[.pinOrder] = PinOrder(pins: ["b", "f"])
+      try Storage.shared.context.save()
+
+      try await history.load()
+      history.updatePin(first, to: "g")
+
+      #expect(Defaults[.pinOrder].pins.contains("b"))
+      #expect(Defaults[.pinOrder].pins.contains("g"))
+    }
+
     @Test("Toggling pin while type filter is active refreshes filtered lists")
     func togglingPinWhileFilterIsActive() {
       let item = history.add(historyItem("https://example.com"))

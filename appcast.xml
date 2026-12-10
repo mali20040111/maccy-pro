@@ -6,6 +6,28 @@
     <description>Most recent changes with links to updates.</description>
     <language>en</language>
     <item>
+      <title>1.0.1</title>
+      <description>
+        <![CDATA[
+          <ul>
+            <li>Preserved active type filter and restored item selection across history reloads, pin reordering, shortcut updates, and item edits.</li>
+            <li>Preserved all pinned entries when sorting older histories with duplicate pin keys and stabilized row hash identity.</li>
+            <li>Accelerated Unicode text preview truncation and U+FFFC title sanitization, and removed obsolete synchronous image sizing.</li>
+          </ul>
+        ]]>
+      </description>
+      <pubDate>Thu, 10 Dec 2026 15:06:57 +0800</pubDate>
+      <releaseNotesLink>https://github.com/mali20040111/maccy-pro/releases/tag/v1.0.1</releaseNotesLink>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://github.com/mali20040111/maccy-pro/releases/download/v1.0.1/Maccy.app.zip"
+        sparkle:version="2"
+        sparkle:shortVersionString="1.0.1"
+        length="5537390"
+        type="application/octet-stream"
+      />
+    </item>
+    <item>
       <title>1.0.0</title>
       <description>
         <![CDATA[

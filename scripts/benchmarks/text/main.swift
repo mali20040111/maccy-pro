@@ -1,4 +1,4 @@
-// Compile with swiftc -O alongside SizedString and the two String extensions.
+// Compile with swiftc -O alongside SizedString.swift and String+UnsafeForTitleLayout.swift.
 import Foundation
 
 let paragraphs = [

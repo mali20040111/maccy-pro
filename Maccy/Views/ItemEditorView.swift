@@ -189,33 +189,42 @@ struct ItemEditorView: View {
   }
 
   private func applyChanges() {
+    var contentOrTitleChanged = false
+
     if !item.hasImage && editableTitle != item.item.title {
       item.item.title = editableTitle
       item.title = editableTitle
+      contentOrTitleChanged = true
     }
 
     if let selectedPin {
       appState.history.updatePin(item.item, to: selectedPin)
     }
 
-    guard isTextContent || isRichText else { return }
-    guard editableContent.hasChanges,
-          let data = editableContent.text.data(using: .utf8) else { return }
+    if (isTextContent || isRichText),
+       editableContent.hasChanges,
+       let data = editableContent.text.data(using: .utf8) {
+      let historyItem = item.item
+      let stringType = NSPasteboard.PasteboardType.string.rawValue
+      historyItem.contents.removeAll { $0.type != stringType }
 
-    let historyItem = item.item
-    let stringType = NSPasteboard.PasteboardType.string.rawValue
-    historyItem.contents.removeAll { $0.type != stringType }
-
-    if let index = historyItem.contents.firstIndex(where: {
-      $0.type == stringType
-    }) {
-      historyItem.contents[index].value = data
-    } else {
-      historyItem.contents.append(
-        HistoryItemContent(type: stringType, value: data)
-      )
+      if let index = historyItem.contents.firstIndex(where: {
+        $0.type == stringType
+      }) {
+        historyItem.contents[index].value = data
+      } else {
+        historyItem.contents.append(
+          HistoryItemContent(type: stringType, value: data)
+        )
+      }
+      item.refreshAfterEdit()
+      contentOrTitleChanged = true
     }
-    item.refreshAfterEdit()
+
+    if contentOrTitleChanged {
+      appState.history.refreshAfterEdit()
+    }
+    try? Storage.shared.context.save()
   }
 
   private func saveChanges() {

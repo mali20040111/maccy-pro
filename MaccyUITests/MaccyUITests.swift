@@ -82,8 +82,8 @@ class MaccyUITests: XCTestCase {
 
     app.terminate()
     pasteboard.releaseGlobally()
-    try FileManager.default.removeItem(at: file1)
-    try FileManager.default.removeItem(at: file2)
+    try? FileManager.default.removeItem(at: file1)
+    try? FileManager.default.removeItem(at: file2)
   }
 
   func testPopupWithHotkey() throws {
@@ -290,7 +290,7 @@ class MaccyUITests: XCTestCase {
     popUpWithMouse()
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     pin(copy2)
-    hoverAndClick(app.buttons["Clear"].firstMatch)
+    hoverAndClick(app.buttons["clear-history-button"].firstMatch)
     confirmClear()
     popUpWithMouse()
     assertNotExists(items[copy1])
@@ -300,7 +300,7 @@ class MaccyUITests: XCTestCase {
   func testClearDuringSearch() {
     popUpWithMouse()
     search(copy2)
-    hoverAndClick(app.buttons["Clear"].firstMatch)
+    hoverAndClick(app.buttons["clear-history-button"].firstMatch)
     confirmClear()
     popUpWithMouse()
     assertNotExists(items[copy1])
@@ -312,7 +312,7 @@ class MaccyUITests: XCTestCase {
     scrollIntoViewIfNeeded(items[copy2].firstMatch)
     pin(copy2)
     XCUIElement.perform(withKeyModifiers: [.shift]) {
-      hoverAndClick(app.buttons["Clear all"].firstMatch)
+      hoverAndClick(app.buttons["clear-history-button"].firstMatch)
     }
     confirmClear()
     popUpWithMouse()
@@ -371,6 +371,29 @@ class MaccyUITests: XCTestCase {
 
   func testPasteToSearch() {
     // AppKit's standard text-field paste command reads the system pasteboard.
+    let savedItems: [[NSPasteboard.PasteboardType: Data]] = NSPasteboard.general.pasteboardItems?.map { item in
+      var snapshot: [NSPasteboard.PasteboardType: Data] = [:]
+      for type in item.types {
+        if let data = item.data(forType: type) {
+          snapshot[type] = data
+        }
+      }
+      return snapshot
+    } ?? []
+    defer {
+      NSPasteboard.general.clearContents()
+      if !savedItems.isEmpty {
+        let restored = savedItems.map { snapshot -> NSPasteboardItem in
+          let item = NSPasteboardItem()
+          for (type, data) in snapshot {
+            item.setData(data, forType: type)
+          }
+          return item
+        }
+        NSPasteboard.general.writeObjects(restored)
+      }
+    }
+
     NSPasteboard.general.clearContents()
     NSPasteboard.general.setString(copy1, forType: .string)
     popUpWithMouse()

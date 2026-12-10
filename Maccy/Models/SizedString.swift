@@ -21,7 +21,7 @@ nonisolated struct SizedString: Sendable {
     }
     byteCount = count
     isTruncated = count < length
-    self.string = isTruncated ? (String(bytes: text.utf8.prefix(count), encoding: .utf8) ?? "") : string
+    self.string = isTruncated ? String(decoding: text.utf8.prefix(count), as: UTF8.self) : string
   }
 
   private static func prefixLength(in bytes: UnsafeBufferPointer<UInt8>, paragraphLimit: Int) -> Int {
@@ -42,10 +42,10 @@ nonisolated struct SizedString: Sendable {
       switch bytes[index] {
       case 0x0A...0x0D: // LF, VT, FF, CR. Consecutive CR/LF also resets the paragraph.
         paragraphStart = index + 1
-      case 0xC2 where bytes[index + 1] == 0x85: // U+0085 NEXT LINE
+      case 0xC2 where index + 1 < bytes.count && bytes[index + 1] == 0x85: // U+0085 NEXT LINE
         index += 1
         paragraphStart = index + 1
-      case 0xE2 where bytes[index + 1] == 0x80 && (0xA8...0xA9).contains(bytes[index + 2]):
+      case 0xE2 where index + 2 < bytes.count && bytes[index + 1] == 0x80 && (0xA8...0xA9).contains(bytes[index + 2]):
         index += 2 // U+2028 LINE SEPARATOR or U+2029 PARAGRAPH SEPARATOR
         paragraphStart = index + 1
       default:

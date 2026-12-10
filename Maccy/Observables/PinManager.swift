@@ -101,7 +101,11 @@ final class PinManager {
     }
 
     var order = Defaults[.pinOrder]
-    order.replace(oldPin, with: pin)
+    if let oldPin, pinnedItems.contains(where: { $0 != item && $0.item.pin == oldPin }) {
+      order.append(pin)
+    } else {
+      order.replace(oldPin, with: pin)
+    }
     Defaults[.pinOrder] = order
     sortPinnedItems()
   }

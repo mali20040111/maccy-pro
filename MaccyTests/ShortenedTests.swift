@@ -40,11 +40,12 @@ struct ShortenedTests {
     #expect(!exact.isTruncated)
   }
 
-  @Test("Truncated previews preserve UTF-8 signature decoding and byte counts")
+  @Test("Truncated previews preserve leading UTF-8 BOM and matching byte counts")
   func previewWithByteOrderMark() {
     let preview = SizedString("\u{FEFF}abc", maxParagraphBytes: 4)
-    #expect(preview.string == "a")
+    #expect(preview.string == "\u{FEFF}a")
     #expect(preview.byteCount == 4)
+    #expect(preview.byteCount == preview.string.utf8.count)
     #expect(preview.isTruncated)
   }
 

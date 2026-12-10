@@ -130,6 +130,15 @@ extension SharedStateTests {
       #expect(item.hashValue == before)
     }
 
+    @Test("Changing title clears stale search highlight")
+    func titleChangeClearsHighlight() {
+      let item = historyItemDecorator("foo")
+      item.highlight("f", [item.title.startIndex..<item.title.index(after: item.title.startIndex)])
+      #expect(item.attributedTitle != nil)
+      item.title = "bar"
+      #expect(item.attributedTitle == nil)
+    }
+
     @Test("Highlight")
     func highlight() throws {
       let itemDecorator = historyItemDecorator("foo bar baz")
