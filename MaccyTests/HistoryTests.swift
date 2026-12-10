@@ -469,20 +469,34 @@ extension SharedStateTests {
       #expect(KeyChord(.forwardDelete, [.command, .option, .shift]) == .clearHistoryAll)
     }
 
-    @Test("confirmClearHistory clears immediately when alert is suppressed")
-    func confirmClearHistoryWhenSuppressed() {
+    @Test("requestClearHistory supports inline confirmation and suppressed mode")
+    func requestClearHistoryInlineAndSuppressed() {
       let savedSuppress = Defaults[.suppressClearAlert]
-      defer { Defaults[.suppressClearAlert] = savedSuppress }
-      Defaults[.suppressClearAlert] = true
+      defer {
+        Defaults[.suppressClearAlert] = savedSuppress
+        AppState.shared.cancelPendingClearHistory()
+      }
 
+      Defaults[.suppressClearAlert] = false
       let pinned = history.add(historyItem("keep"))
       history.togglePin(pinned)
       history.add(historyItem("drop"))
 
-      AppState.shared.confirmClearHistory(includePinned: false)
+      AppState.shared.requestClearHistory(includePinned: false)
+      #expect(AppState.shared.pendingClearConfirmation == .unpinned)
+      #expect(history.items.count == 2)
+
+      AppState.shared.cancelPendingClearHistory()
+      #expect(AppState.shared.pendingClearConfirmation == nil)
+      #expect(history.items.count == 2)
+
+      AppState.shared.requestClearHistory(includePinned: false)
+      AppState.shared.confirmPendingClearHistory()
+      #expect(AppState.shared.pendingClearConfirmation == nil)
       #expect(history.items.toArray() == [pinned])
 
-      AppState.shared.confirmClearHistory(includePinned: true)
+      Defaults[.suppressClearAlert] = true
+      AppState.shared.requestClearHistory(includePinned: true)
       #expect(history.items.toArray().isEmpty)
     }
 

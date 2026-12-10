@@ -164,8 +164,36 @@ struct FooterView: View {
 
       Spacer()
 
-      // Right action hints
-      if appState.navigator.isMultiSelectInProgress {
+      // Right action hints or non-blocking inline clear confirmation
+      if let clearMode = appState.pendingClearConfirmation {
+        HStack(spacing: 6) {
+          Text(clearMode == .all ? "Clear all incl. pinned?" : "Clear all history?")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.secondary)
+
+          Button {
+            appState.confirmPendingClearHistory()
+          } label: {
+            HStack(spacing: 4) {
+              Text("Confirm")
+                .font(.system(size: 11.5, weight: .semibold))
+              Text("↵")
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
+                .opacity(0.85)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3.5)
+            .background(Color.red, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+          }
+          .buttonStyle(.plain)
+          .excludeFromWindowMovableByBackground()
+
+          FooterActionButton(title: "Cancel", keys: ["Esc"]) {
+            appState.cancelPendingClearHistory()
+          }
+        }
+      } else if appState.navigator.isMultiSelectInProgress {
         let count = appState.navigator.selection.count
         FooterActionButton(
           title: "Paste Queue (\(count))",
@@ -195,67 +223,57 @@ struct FooterView: View {
         ) {
           appState.deleteSelection()
         }
-      } else if let selectedItem = appState.navigator.leadHistoryItem {
-        FooterActionButton(
-          title: pasteByDefault ? "Paste" : "Copy",
-          keys: ["↵"],
-          isPrimary: true
-        ) {
-          appState.select(flags: [])
-        }
+      } else {
+        if let selectedItem = appState.navigator.leadHistoryItem {
+          FooterActionButton(
+            title: pasteByDefault ? "Paste" : "Copy",
+            keys: ["↵"],
+            isPrimary: true
+          ) {
+            appState.select(flags: [])
+          }
 
-        if pasteByDefault {
-          FooterActionButton(title: "Copy", keys: ["⌘", "C"]) {
-            appState.history.copyOnly(selectedItem)
+          if pasteByDefault {
+            FooterActionButton(title: "Copy", keys: ["⌘", "C"]) {
+              appState.history.copyOnly(selectedItem)
+            }
+          }
+
+          FooterActionButton(title: "Delete", keys: ["⌃", "X"]) {
+            appState.deleteSelection()
+          }
+
+          FooterActionButton(
+            title: selectedItem.isPinned ? "Unpin" : "Pin",
+            keys: ["⌥", "P"]
+          ) {
+            appState.togglePin()
           }
         }
 
-        FooterActionButton(title: "Delete", keys: ["⌃", "X"]) {
-          appState.deleteSelection()
-        }
-
-        FooterActionButton(
-          title: selectedItem.isPinned ? "Unpin" : "Pin",
-          keys: ["⌥", "P"]
-        ) {
-          appState.togglePin()
-        }
-      }
-
-      if !appState.navigator.isMultiSelectInProgress && appState.history.totalCount > 0 {
-        FooterActionButton(title: "Clear All", keys: ["⌘", "⌥", "⌫"]) {
-          let includePinned = NSEvent.modifierFlags.contains(.shift)
-          DispatchQueue.main.async {
-            appState.confirmClearHistory(includePinned: includePinned)
+        if appState.history.totalCount > 0 {
+          FooterActionButton(title: "Clear All", keys: ["⌘", "⌥", "⌫"]) {
+            let includePinned = NSEvent.modifierFlags.contains(.shift)
+            appState.requestClearHistory(includePinned: includePinned)
           }
+          .help("Clear history (⌘⌥⌫). Hold ⇧ to also clear pinned items (⌘⌥⇧⌫).")
         }
-        .help("Clear history (⌘⌥⌫). Hold ⇧ to also clear pinned items (⌘⌥⇧⌫).")
       }
 
       Divider()
         .frame(height: 14)
         .overlay(Color.primary.opacity(0.12))
 
-      // Decoupled Settings button (1-click) and More menu (other app actions)
+      // Decoupled Settings button (1-click) and More menu (secondary app actions only)
       HStack(spacing: 2) {
         FooterIconButton(systemImage: "gearshape", help: "Settings… (⌘,)") {
           appState.openPreferences()
         }
 
         Menu {
-          if appState.history.totalCount > 0 {
+          if !appState.history.pinnedItems.isEmpty {
             Button(role: .destructive) {
-              DispatchQueue.main.async {
-                appState.confirmClearHistory(includePinned: false)
-              }
-            } label: {
-              Label("Clear History (⌘⌥⌫)", systemImage: "trash")
-            }
-
-            Button(role: .destructive) {
-              DispatchQueue.main.async {
-                appState.confirmClearHistory(includePinned: true)
-              }
+              appState.requestClearHistory(includePinned: true)
             } label: {
               Label("Clear All Including Pinned (⌘⌥⇧⌫)", systemImage: "trash.fill")
             }

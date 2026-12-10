@@ -29,14 +29,10 @@ struct KeyHandlingView<Content: View>: View {
 
         switch KeyChord(NSApp.currentEvent) {
         case .clearHistory:
-          DispatchQueue.main.async {
-            appState.confirmClearHistory(includePinned: false)
-          }
+          appState.requestClearHistory(includePinned: false)
           return .handled
         case .clearHistoryAll:
-          DispatchQueue.main.async {
-            appState.confirmClearHistory(includePinned: true)
-          }
+          appState.requestClearHistory(includePinned: true)
           return .handled
         case .clearSearch:
           searchQuery = ""
@@ -98,7 +94,9 @@ struct KeyHandlingView<Content: View>: View {
           appState.select(flags: .currentModifierFlags)
           return .handled
         case .close:
-          if appState.navigator.isMultiSelectInProgress {
+          if appState.pendingClearConfirmation != nil {
+            appState.cancelPendingClearHistory()
+          } else if appState.navigator.isMultiSelectInProgress {
             appState.navigator.isManualMultiSelect = false
             appState.navigator.select(item: appState.navigator.leadHistoryItem)
           } else if !searchQuery.isEmpty {

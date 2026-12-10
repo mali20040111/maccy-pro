@@ -147,6 +147,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     super.close()
     let appState = AppState.shared
     appState.isEditingItem = false
+    appState.pendingClearConfirmation = nil
     appState.navigator.isDragAndDropInProgress = false
     appState.navigator.isManualMultiSelect = false
     isPresented = false

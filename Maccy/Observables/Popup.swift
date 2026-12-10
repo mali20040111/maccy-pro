@@ -109,14 +109,28 @@ class Popup {
   }
 
   private func handleKeyDown(_ event: NSEvent) -> NSEvent? {
-    // Intercept Return and Clear History shortcuts reliably at AppKit level for our
-    // nonactivatingPanel before the search TextField's field editor can swallow them.
+    // Intercept Return, Esc (when confirming clear), and Clear History shortcuts reliably
+    // at AppKit level before the search TextField's field editor can swallow them.
     if !isClosed(),
        let panel = AppState.shared.appDelegate?.panel,
        event.window == panel,
        panel.attachedSheet == nil,
-       NSApp.alertWindow == nil,
-       !AppState.shared.isPresentingAlert {
+       NSApp.alertWindow == nil {
+      if AppState.shared.pendingClearConfirmation != nil {
+        if event.keyCode == 36 || event.keyCode == 76 {
+          Task { @MainActor in
+            AppState.shared.confirmPendingClearHistory()
+          }
+          return nil
+        }
+        if event.keyCode == 53 { // Escape
+          Task { @MainActor in
+            AppState.shared.cancelPendingClearHistory()
+          }
+          return nil
+        }
+      }
+
       if event.keyCode == 36 || event.keyCode == 76 {
         let isComposingIME = (AppState.shared.activeFirstResponder as? NSTextInputClient)?.hasMarkedText() ?? false
         if !isComposingIME {
@@ -132,13 +146,13 @@ class Popup {
 
       switch KeyChord(event) {
       case .clearHistory:
-        DispatchQueue.main.async {
-          AppState.shared.confirmClearHistory(includePinned: false)
+        Task { @MainActor in
+          AppState.shared.requestClearHistory(includePinned: false)
         }
         return nil
       case .clearHistoryAll:
-        DispatchQueue.main.async {
-          AppState.shared.confirmClearHistory(includePinned: true)
+        Task { @MainActor in
+          AppState.shared.requestClearHistory(includePinned: true)
         }
         return nil
       default:

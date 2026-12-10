@@ -16,11 +16,16 @@ class AppState: Sendable {
   var footer: Footer
   var navigator: NavigationManager
 
+  enum ClearConfirmationMode: Equatable {
+    case unpinned
+    case all
+  }
+
   var isPreviewVisible: Bool = true
   var isEditingItem: Bool = false
-  var isPresentingAlert: Bool = false
+  var pendingClearConfirmation: ClearConfirmationMode?
   var suppressPopupAutoClose: Bool {
-    navigator.isDragAndDropInProgress || isEditingItem || isPresentingAlert
+    navigator.isDragAndDropInProgress || isEditingItem
   }
 
   @MainActor
@@ -61,9 +66,9 @@ class AppState: Sendable {
       }
     } else if let item = footer.selectedItem {
       if item.title == "clear" {
-        confirmClearHistory(includePinned: false)
+        requestClearHistory(includePinned: false)
       } else if item.title == "clear_all" {
-        confirmClearHistory(includePinned: true)
+        requestClearHistory(includePinned: true)
       } else {
         item.action()
       }
@@ -102,37 +107,32 @@ class AppState: Sendable {
   }
 
   @MainActor
-  func confirmClearHistory(includePinned: Bool) {
-    let action: () -> Void = includePinned ? history.clearAll : history.clear
+  func requestClearHistory(includePinned: Bool) {
     if Defaults[.suppressClearAlert] {
-      action()
+      performClearHistory(includePinned: includePinned)
       return
     }
+    pendingClearConfirmation = includePinned ? .all : .unpinned
+  }
 
-    guard !isPresentingAlert else { return }
-    isPresentingAlert = true
-    defer { isPresentingAlert = false }
+  @MainActor
+  func confirmPendingClearHistory() {
+    guard let mode = pendingClearConfirmation else { return }
+    pendingClearConfirmation = nil
+    performClearHistory(includePinned: mode == .all)
+  }
 
-    let alert = NSAlert()
-    alert.alertStyle = .warning
-    alert.messageText = NSLocalizedString("clear_alert_message", comment: "")
-    alert.informativeText = NSLocalizedString("clear_alert_comment", comment: "")
-    let confirmButton = alert.addButton(withTitle: NSLocalizedString("clear_alert_confirm", comment: ""))
-    confirmButton.hasDestructiveAction = true
-    alert.addButton(withTitle: NSLocalizedString("clear_alert_cancel", comment: ""))
-    alert.showsSuppressionButton = true
+  @MainActor
+  func cancelPendingClearHistory() {
+    pendingClearConfirmation = nil
+  }
 
-    NSApp.activate(ignoringOtherApps: true)
-    let response = alert.runModal()
-
-    if alert.suppressionButton?.state == .on {
-      Defaults[.suppressClearAlert] = true
-    }
-
-    if response == .alertFirstButtonReturn {
-      action()
+  @MainActor
+  private func performClearHistory(includePinned: Bool) {
+    if includePinned {
+      history.clearAll()
     } else {
-      appDelegate?.panel.makeKeyAndOrderFront(nil)
+      history.clear()
     }
   }
 
