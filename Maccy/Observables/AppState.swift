@@ -69,9 +69,10 @@ class AppState: Sendable {
         let selectedItems = navigator.selection.items
         navigator.isManualMultiSelect = false
         if modifierFlags.contains(.command) {
-          history.pasteAllSequentially(items: selectedItems)
+          let stackFlags = modifierFlags.subtracting(.command)
+          history.startPasteStack(selection: &navigator.selection, flags: stackFlags)
         } else {
-          history.startPasteStack(selection: &navigator.selection, flags: modifierFlags)
+          history.pasteAllSequentially(items: selectedItems)
         }
       } else {
         history.select(navigator.selection.first, flags: modifierFlags)

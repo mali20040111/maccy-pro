@@ -561,8 +561,8 @@ extension SharedStateTests {
       appState.navigator.addToSelection(item: text)
       let multiMenu = HistoryItemContextMenuBuilder.buildMenu(for: link, appState: appState)
       let multiTitles = multiMenu.items.compactMap { $0.isSeparatorItem ? nil : $0.title }
+      #expect(multiTitles.first == "Paste All (2)")
       #expect(multiTitles.contains("Paste Queue (2)"))
-      #expect(multiTitles.contains("Paste All (2)"))
       #expect(multiTitles.contains("Copy (2)"))
       #expect(multiTitles.contains("Pin (2)"))
       #expect(multiTitles.contains("Delete (2 items)"))

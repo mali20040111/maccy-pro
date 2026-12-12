@@ -227,7 +227,7 @@ struct FooterView: View {
       } else if appState.navigator.isMultiSelectInProgress {
         let count = appState.navigator.selection.count
         FooterActionButton(
-          title: "Paste Queue (\(count))",
+          title: "Paste All (\(count))",
           keys: ["↵"],
           isPrimary: true
         ) {
@@ -235,7 +235,7 @@ struct FooterView: View {
         }
 
         FooterActionButton(
-          title: "Paste All",
+          title: "Paste Queue",
           keys: ["⌘", "↵"]
         ) {
           appState.select(flags: [.command])

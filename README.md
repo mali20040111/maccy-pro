@@ -13,7 +13,7 @@ Requires **macOS Sonoma 14** or later.
 | **Layout & Preview** | Single-column dropdown with an animated pop-out window (`SlideoutView`) that dynamically resizes height/width | Fixed-height integrated **split-pane** layout with a draggable divider and instant live preview (`⌃Space` toggles preview in place without window jumping) |
 | **Type Filtering** | Text search only | Top-right **content-type filter** (`All Types`, `Images`, `Text`, `Links`, `Files`, `Colors`) cyclable via `⌘P` |
 | **Copy Order** | Reorders items to top on every paste (`lastCopiedAt`) | **Order-Locked** default (`firstCopiedAt` + `pasteByDefault`) preserving exact cursor position for sequential pastes |
-| **Multi-Select** | PasteStack only | **Paste Queue** (`↵`), **Paste All** sequentially (`⌘↵`), and smart **Copy** (`⌘C` merges plain text or queues images/files) with live selection count & keycap footer |
+| **Multi-Select** | PasteStack only | **Paste All** sequentially (`↵`), **Paste Queue** (`⌘↵`), and smart **Copy** (`⌘C` merges plain text or queues images/files) with live selection count & keycap footer |
 | **Image & Rich Preview** | Basic preview popup | Full preview canvas: double-click/button to open images in macOS Preview (`.png`/`.jpg`/`.heic`/`.tiff`), hex color swatch card, file cards, clickable `Open Link`, and compact 2-line metadata strip |
 | **Electron / WeChat Paste** | TIFF-only screenshots often fail to paste in Electron/Chromium apps; focus can fail to return from `nonactivatingPanel` | Auto-generates cached `public.png` via ImageIO, explicitly reactivates previous app, and guards `changeCount` against self-reingestion |
 | **Image Performance** | Full-res `NSImage` decoded on `@MainActor` just to check `hasImage`, read dimensions, or build thumbnails | Header-only `CGImageSource` pixel dimensions (~0.02 ms), off-main-thread hardware-accelerated ImageIO downsampling, zero full-res decode on list render |
@@ -26,8 +26,8 @@ Requires **macOS Sonoma 14** or later.
 | Shortcut | Action |
 | --- | --- |
 | `⌘⇧V` | Toggle Maccy popup |
-| `↵` | Paste selected item (or start Paste Queue in multi-select) |
-| `⌘↵` | Paste all selected items sequentially (in multi-select) |
+| `↵` | Paste selected item (or Paste All sequentially in multi-select) |
+| `⌘↵` | Start Paste Queue for manual `⌘V` one-by-one (in multi-select) |
 | `⌘C` | Copy selected item(s) without pasting (respects selected text in search bar) |
 | `⌘P` | Cycle content-type filter |
 | `⌥P` / `⌘⇧P` | Pin / unpin selected item |

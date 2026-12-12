@@ -399,7 +399,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
         Clipboard.shared.paste(activatePreviousApp: index == 0)
         if index < selectedItems.count - 1 {
           // Allow target app (including Electron/WeChat) time to ingest each item before copying next.
-          try? await Task.sleep(for: .milliseconds(320))
+          let delayMs = decorator.hasImage ? 450 : 320
+          try? await Task.sleep(for: .milliseconds(delayMs))
         }
       }
     }

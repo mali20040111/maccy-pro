@@ -40,9 +40,14 @@ struct PasteStackItemView: View {
       isSelected: isSelected,
       selectionIndex: index,
       selectionAppearance: .none,
-      accessibilityLabel: item.title
+      isImage: item.hasImage,
+      typeSymbol: item.contentTypeSymbol,
+      accessibilityLabel: item.accessibilityLabel
     ) {
-      Text(verbatim: item.title)
+      Text(verbatim: item.displayTitle)
+    }
+    .onAppear {
+      item.ensureThumbnailImage()
     }
   }
 }

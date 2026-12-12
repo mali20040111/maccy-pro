@@ -73,31 +73,51 @@ struct PasteStackView: View {
 
   var body: some View {
     let maxItems = min(3, stack.items.count)
-    LazyVStack(spacing: 0) {
-      EnumeratedForEach(data: stack.items[..<maxItems]) { (element, index) in
-        CollapsedStackItem(maxItems: maxItems, index: index, open: open) {
-          PasteStackItemView(
-            stack: self.stack,
-            item: element,
-            index: indexTagFor(index),
-            isSelected: appState.navigator.pasteStackSelected
-          )
-          .opacity(index > 0 ? 0 : 1)
-          .background(
-            appState.navigator.pasteStackSelected
-              ? Color.accentColor.opacity(0.8)
-              : Color(nsColor: .tertiarySystemFill).opacity(0.8)
-          )
-          .background(.thinMaterial)
-          .clipShape(SelectionAppearance.none.rect(cornerRadius: Popup.cornerRadius))
-          .shadow(
-            color: Color(.sRGBLinear, white: 0, opacity: open ? 0 : 0.1),
-            radius: 2,
-            y: 2
-          )
+    VStack(alignment: .leading, spacing: 4) {
+      HStack(spacing: 6) {
+        Text("Paste Queue · ⌘V next")
+          .font(.system(size: 10.5, weight: .semibold))
+          .foregroundStyle(.secondary)
+        Spacer()
+        Button {
+          appState.removePasteStack()
+        } label: {
+          Image(systemName: "xmark.circle.fill")
+            .font(.system(size: 11))
+            .foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain)
+        .excludeFromWindowMovableByBackground()
+        .help("Cancel Paste Queue")
+      }
+      .padding(.horizontal, 4)
+
+      LazyVStack(spacing: 0) {
+        EnumeratedForEach(data: stack.items[..<maxItems]) { (element, index) in
+          CollapsedStackItem(maxItems: maxItems, index: index, open: open) {
+            PasteStackItemView(
+              stack: self.stack,
+              item: element,
+              index: indexTagFor(index),
+              isSelected: appState.navigator.pasteStackSelected
+            )
+            .opacity(index > 0 ? 0 : 1)
+            .background(
+              appState.navigator.pasteStackSelected
+                ? Color.accentColor.opacity(0.8)
+                : Color(nsColor: .tertiarySystemFill).opacity(0.8)
+            )
+            .background(.thinMaterial)
+            .clipShape(SelectionAppearance.none.rect(cornerRadius: Popup.cornerRadius))
+            .shadow(
+              color: Color(.sRGBLinear, white: 0, opacity: open ? 0 : 0.1),
+              radius: 2,
+              y: 2
+            )
+          }
         }
       }
+      .hoverSelectionId(stack.id)
     }
-    .hoverSelectionId(stack.id)
   }
 }

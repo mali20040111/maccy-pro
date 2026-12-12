@@ -153,8 +153,8 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: "Paste Queue (\(count))",
-      symbol: "list.number",
+      title: "Paste All (\(count))",
+      symbol: "doc.on.clipboard",
       keyEquivalent: "\r",
       modifiers: [],
       target: target
@@ -164,8 +164,8 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: "Paste All (\(count))",
-      symbol: "doc.on.clipboard",
+      title: "Paste Queue (\(count))",
+      symbol: "list.number",
       keyEquivalent: "\r",
       modifiers: [.command],
       target: target
