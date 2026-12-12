@@ -6,6 +6,29 @@
     <description>Most recent changes with links to updates.</description>
     <language>en</language>
     <item>
+      <title>1.0.8</title>
+      <description>
+        <![CDATA[
+          <ul>
+            <li>修复清空历史后面板为空时误按回车会覆盖系统剪贴板的问题。</li>
+            <li>优化清空历史时的筛选重置与编辑态处理，并在发起新的复制/粘贴动作时自动中断未完成的连续粘贴队列。</li>
+            <li>Prevent pressing Enter on an empty list from overwriting the system clipboard when the search query is empty.</li>
+            <li>Coalesce search/filter reset on clear, dismiss stale item editing if deleted, and cancel in-flight sequential pastes on new copy/paste actions.</li>
+          </ul>
+        ]]>
+      </description>
+      <pubDate>Sat, 12 Dec 2026 22:20:00 +0800</pubDate>
+      <releaseNotesLink>https://github.com/mali20040111/maccy-pro/releases/tag/v1.0.8</releaseNotesLink>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://github.com/mali20040111/maccy-pro/releases/download/v1.0.8/Maccy.app.zip"
+        sparkle:version="9"
+        sparkle:shortVersionString="1.0.8"
+        length="5589924"
+        type="application/octet-stream"
+      />
+    </item>
+    <item>
       <title>1.0.7</title>
       <description>
         <![CDATA[
