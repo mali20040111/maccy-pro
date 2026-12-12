@@ -6,6 +6,28 @@
     <description>Most recent changes with links to updates.</description>
     <language>en</language>
     <item>
+      <title>1.0.7</title>
+      <description>
+        <![CDATA[
+          <ul>
+            <li>清空历史记录后面板保持打开。仅清空未置顶记录时会选中首个置顶项，全部清空后可直接继续使用。</li>
+            <li>清空时重置搜索、筛选和多选状态，并停止粘贴队列。</li>
+            <li>Keep the panel open after clearing history. Select the first remaining pin or show the empty list, reset search and filters, and stop queued pastes.</li>
+          </ul>
+        ]]>
+      </description>
+      <pubDate>Sat, 12 Dec 2026 21:49:55 +0800</pubDate>
+      <releaseNotesLink>https://github.com/mali20040111/maccy-pro/releases/tag/v1.0.7</releaseNotesLink>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://github.com/mali20040111/maccy-pro/releases/download/v1.0.7/Maccy.app.zip"
+        sparkle:version="8"
+        sparkle:shortVersionString="1.0.7"
+        length="5589960"
+        type="application/octet-stream"
+      />
+    </item>
+    <item>
       <title>1.0.6</title>
       <description>
         <![CDATA[

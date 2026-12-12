@@ -722,6 +722,65 @@ extension SharedStateTests {
       #expect(KeyChord(.forwardDelete, [.command, .option, .shift]) == .clearHistoryAll)
     }
 
+    @Test("Clearing history keeps the panel open and ready for the next copy")
+    func clearKeepsPanelOpen() throws {
+      let state = AppState.shared
+      let panel = try #require(state.appDelegate?.panel)
+      let savedSuppress = Defaults[.suppressClearAlert]
+      defer {
+        panel.close()
+        Defaults[.suppressClearAlert] = savedSuppress
+        history.activeFilter = .all
+        history.searchQuery = ""
+      }
+
+      panel.open()
+      #expect(panel.isPresented && panel.isVisible)
+      let pinned = history.add(historyItem("keep"))
+      history.togglePin(pinned)
+      let unpinned = history.add(historyItem("drop"))
+      history.activeFilter = .text
+      history.searchQuery = "drop"
+      state.navigator.isManualMultiSelect = true
+      history.pasteStack = PasteStack(items: [unpinned, pinned], modifierFlags: [])
+
+      Defaults[.suppressClearAlert] = false
+      state.requestClearHistory(includePinned: false)
+      state.confirmPendingClearHistory()
+      #expect(panel.isPresented && panel.isVisible)
+      #expect(!history.isFiltering)
+      #expect(history.pasteStack == nil)
+      #expect(!state.navigator.isMultiSelectInProgress)
+      #expect(state.navigator.leadHistoryItem == pinned)
+      #expect(history.items.toArray() == [pinned])
+
+      Defaults[.suppressClearAlert] = true
+      state.requestClearHistory(includePinned: true)
+      #expect(panel.isPresented && panel.isVisible)
+      #expect(state.pendingClearConfirmation == nil)
+      #expect(state.navigator.selection.isEmpty)
+      #expect(state.navigator.leadHistoryItem == nil)
+      #expect(history.totalCount == 0)
+      let next = history.add(historyItem("next"))
+      #expect(state.navigator.leadHistoryItem == next)
+      #expect(panel.isPresented && panel.isVisible)
+    }
+
+    @Test("Clearing from the background cancels the next queued copy without opening the panel")
+    func clearCancelsDelayedCopy() async throws {
+      let state = AppState.shared
+      let first = history.add(historyItem("one"))
+      let second = history.add(historyItem("two"))
+      history.pasteStack = PasteStack(items: [first, second], modifierFlags: [])
+      history.handlePasteStack()
+      history.clearAll()
+      let changeCount = Clipboard.shared.pasteboard.changeCount
+      try await Task.sleep(for: .milliseconds(200))
+      #expect(history.pasteStack == nil)
+      #expect(Clipboard.shared.pasteboard.changeCount == changeCount)
+      #expect(state.popup.isClosed())
+    }
+
     @Test("requestClearHistory supports inline confirmation and suppressed mode")
     func requestClearHistoryInlineAndSuppressed() {
       let savedSuppress = Defaults[.suppressClearAlert]

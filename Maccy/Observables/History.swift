@@ -47,6 +47,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   let logger = Logger(label: "org.p0deje.Maccy")
 
   var pasteStack: PasteStack?
+  @ObservationIgnored private var sequentialPasteTask: Task<Void, Never>?
   var hasNewExternalCopy: Bool = true
 
   var activeFilter: HistoryFilter = .all {
@@ -384,7 +385,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     pasteStack = nil
     AppState.shared.popup.close()
 
-    Task { @MainActor in
+    sequentialPasteTask?.cancel()
+    sequentialPasteTask = Task { @MainActor in
+      guard !Task.isCancelled else { return }
       searchQuery = ""
       guard Accessibility.isAllowed else {
         if let first = selectedItems.first {
@@ -395,6 +398,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       }
 
       for (index, decorator) in selectedItems.enumerated() {
+        guard !Task.isCancelled else { return }
         Clipboard.shared.copy(decorator.item, removeFormatting: Defaults[.removeFormattingByDefault])
         Clipboard.shared.paste(activatePreviousApp: index == 0)
         if index < selectedItems.count - 1 {
@@ -437,9 +441,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     Storage.shared.context.processPendingChanges()
     try? Storage.shared.context.save()
 
-    Clipboard.shared.clear()
-    AppState.shared.navigator.select(item: firstPinnedItem)
-    AppState.shared.popup.close()
+    finishClearingHistory()
   }
 
   @MainActor
@@ -470,9 +472,23 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     Storage.shared.context.processPendingChanges()
     try? Storage.shared.context.save()
 
+    finishClearingHistory()
+  }
+
+  // Clearing changes the list in place. Never open or dismiss a panel from this path.
+  private func finishClearingHistory() {
+    sequentialPasteTask?.cancel()
+    sequentialPasteTask = nil
+    interruptPasteStack()
     Clipboard.shared.clear()
-    AppState.shared.navigator.select(item: nil)
-    AppState.shared.popup.close()
+
+    let state = AppState.shared
+    state.cancelPendingClearHistory()
+    state.navigator.isManualMultiSelect = false
+    state.navigator.hoverSelectionWhileKeyboardNavigating = nil
+    searchQuery = ""
+    activeFilter = .all
+    state.navigator.select(item: firstPinnedItem)
   }
 
   @MainActor
@@ -602,6 +618,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     Task {
       // Wait briefly so the target app finishes reading the just-pasted item before loading the next.
       try? await Task.sleep(for: .milliseconds(120))
+      guard pasteStack === stack, stack.items.first === item else { return }
       if stack.modifierFlags.isEmpty {
         Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
       } else {

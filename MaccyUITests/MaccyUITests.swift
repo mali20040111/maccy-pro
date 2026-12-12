@@ -292,7 +292,6 @@ class MaccyUITests: XCTestCase {
     pin(copy2)
     hoverAndClick(app.buttons["clear-history-button"].firstMatch)
     confirmClear()
-    popUpWithMouse()
     assertNotExists(items[copy1])
     assertExists(items[copy2])
   }
@@ -302,7 +301,6 @@ class MaccyUITests: XCTestCase {
     search(copy2)
     hoverAndClick(app.buttons["clear-history-button"].firstMatch)
     confirmClear()
-    popUpWithMouse()
     assertNotExists(items[copy1])
     assertNotExists(items[copy2])
   }
@@ -315,7 +313,6 @@ class MaccyUITests: XCTestCase {
       hoverAndClick(app.buttons["clear-history-button"].firstMatch)
     }
     confirmClear()
-    popUpWithMouse()
     assertNotExists(items[copy1])
     assertNotExists(items[copy2])
   }
@@ -894,6 +891,8 @@ class MaccyUITests: XCTestCase {
     expectation(for: NSPredicate(format: "isHittable = 1"), evaluatedWith: button)
     waitForExpectations(timeout: 3)
     button.click()
+    assertNotExists(button)
+    XCTAssertTrue(app.dialogs.firstMatch.exists, "Clearing should leave the popup open")
   }
 }
 // swiftlint:enable type_body_length
