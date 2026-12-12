@@ -509,6 +509,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
+  func releasePreviewCaches() {
+    for item in allStoredItems {
+      item.releasePreviewImageCache()
+    }
+  }
+
+  @MainActor
   private func cleanup(_ item: HistoryItemDecorator) {
     item.cleanupImages()
   }

@@ -151,6 +151,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     appState.pendingClearConfirmation = nil
     appState.navigator.isDragAndDropInProgress = false
     appState.navigator.isManualMultiSelect = false
+    appState.history.releasePreviewCaches()
     isPresented = false
     statusBarButton?.isHighlighted = false
     onClose()

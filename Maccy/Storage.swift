@@ -1,3 +1,4 @@
+import AppKit.NSImage
 import AppKit.NSPasteboard
 import Foundation
 import SwiftData
@@ -92,5 +93,43 @@ class Storage {
     try context.save()
 
     return count
+  }
+
+  /// Losslessly converts stored single-frame TIFF blobs to PNG (and drops redundant TIFFs when PNG exists).
+  func compressStoredTIFFImages() throws -> (converted: Int, removedRedundant: Int) {
+    let tiffType = NSPasteboard.PasteboardType.tiff.rawValue
+    let pngType = NSPasteboard.PasteboardType.png.rawValue
+    let descriptor = FetchDescriptor<HistoryItemContent>(
+      predicate: #Predicate { $0.type == tiffType }
+    )
+    let tiffContents = try context.fetch(descriptor)
+    guard !tiffContents.isEmpty else {
+      return (0, 0)
+    }
+
+    var converted = 0
+    var removedRedundant = 0
+
+    for content in tiffContents {
+      if let item = content.item,
+         item.contents.contains(where: { $0.type == pngType && !($0.value?.isEmpty ?? true) }) {
+        context.delete(content)
+        removedRedundant += 1
+      } else if let tiffData = content.value,
+                let pngData = NSImage.pngData(from: tiffData),
+                pngData.count < tiffData.count {
+        content.type = pngType
+        content.value = pngData
+        converted += 1
+      }
+    }
+
+    guard converted > 0 || removedRedundant > 0 else {
+      return (0, 0)
+    }
+
+    context.processPendingChanges()
+    try context.save()
+    return (converted, removedRedundant)
   }
 }

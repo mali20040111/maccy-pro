@@ -245,10 +245,90 @@ extension SharedStateTests {
       })
       let copied = try #require(copies.first)
       #expect(copies.count == 1)
-      #expect(
-        Set(copied.contents.map({ $0.type })) ==
-        Set([tiffType.rawValue, stringType.rawValue])
-      )
+      let storedTypes = Set(copied.contents.map({ $0.type }))
+      #expect(storedTypes.contains(stringType.rawValue))
+      #expect(storedTypes.contains(tiffType.rawValue) || storedTypes.contains(NSPasteboard.PasteboardType.png.rawValue))
+      #expect(copied.hasImage)
+    }
+
+    @Test("Losslessly stores single-frame TIFF as PNG without modifying live pasteboard")
+    func convertsTIFFToLosslessPNGWithoutTouchingPasteboard() async throws {
+      let rep = try #require(NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: 128,
+        pixelsHigh: 128,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .calibratedRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
+      ))
+      rep.size = NSSize(width: 64, height: 64) // 2x Retina (144 DPI)
+      for y in 0..<128 {
+        for x in 0..<128 {
+          rep.setColor(
+            NSColor(calibratedRed: CGFloat(x) / 127, green: CGFloat(y) / 127, blue: 0.4, alpha: 1),
+            atX: x,
+            y: y
+          )
+        }
+      }
+      let tiffData = try #require(rep.tiffRepresentation(using: .none, factor: 0))
+
+      let copies = try await waitForCopies(after: {
+        pasteboard.clearContents()
+        pasteboard.setData(tiffData, forType: .tiff)
+      })
+
+      // Live system pasteboard remains completely untouched.
+      #expect(pasteboard.data(forType: .tiff) == tiffData)
+      #expect(pasteboard.data(forType: .png) == nil)
+
+      let copied = try #require(copies.first)
+      let pngContent = try #require(copied.contents.first(where: { $0.type == NSPasteboard.PasteboardType.png.rawValue }))
+      let pngData = try #require(pngContent.value)
+      #expect(!copied.contents.contains(where: { $0.type == NSPasteboard.PasteboardType.tiff.rawValue }))
+      #expect(pngData.count < tiffData.count)
+
+      // Decoded pixels and logical Retina size match bit-for-bit.
+      let decodedRep = try #require(NSBitmapImageRep(data: pngData))
+      #expect(decodedRep.pixelsWide == 128)
+      #expect(decodedRep.pixelsHigh == 128)
+      #expect(decodedRep.size == NSSize(width: 64, height: 64))
+      #expect(decodedRep.colorAt(x: 10, y: 20) == rep.colorAt(x: 10, y: 20))
+      #expect(decodedRep.colorAt(x: 120, y: 95) == rep.colorAt(x: 120, y: 95))
+    }
+
+    @Test("Drops redundant TIFF when pasteboard already has PNG")
+    func dropsRedundantTIFFWhenPNGPresent() async throws {
+      let rep = try #require(NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: 64,
+        pixelsHigh: 64,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .calibratedRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
+      ))
+      let tiffData = try #require(rep.tiffRepresentation(using: .none, factor: 0))
+      let pngData = try #require(rep.representation(using: .png, properties: [:]))
+
+      let copies = try await waitForCopies(after: {
+        pasteboard.clearContents()
+        let pbItem = NSPasteboardItem()
+        pbItem.setData(tiffData, forType: .tiff)
+        pbItem.setData(pngData, forType: .png)
+        pasteboard.writeObjects([pbItem])
+      })
+
+      let copied = try #require(copies.first)
+      #expect(copied.contents.map(\.type) == [NSPasteboard.PasteboardType.png.rawValue])
+      #expect(copied.contents.first?.value == pngData)
     }
 
     @Test("Removes disabled types")

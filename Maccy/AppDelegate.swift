@@ -188,6 +188,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
       Defaults[.previewWidth] = 560
     }
 
+    ensureMigration(key: "2026-12-12-compress-stored-tiff-to-png") {
+      _ = try? Storage.shared.compressStoredTIFFImages()
+    }
+
     // The following defaults are not used in Maccy 2.x
     // and should be removed in 3.x.
     // - LaunchAtLogin__hasMigrated

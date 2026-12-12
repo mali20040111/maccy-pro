@@ -83,10 +83,12 @@ extension NSImage {
     return (cgImage, targetPointSize)
   }
 
-  /// Fast ImageIO PNG re-encoding directly from raw image bytes (skips NSImage/TIFF roundtrip).
+  /// Fast lossless ImageIO PNG re-encoding directly from raw image bytes (skips NSImage/TIFF roundtrip).
+  /// Preserves pixel data, color space, DPI, and orientation; returns nil for multi-frame images.
   nonisolated static func pngData(from data: Data) -> Data? {
     let sourceOptions = [kCGImageSourceShouldCache: false] as CFDictionary
     guard let source = CGImageSourceCreateWithData(data as CFData, sourceOptions),
+          CGImageSourceGetCount(source) == 1,
           let cgImage = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
       return nil
     }
@@ -99,7 +101,19 @@ extension NSImage {
     ) else {
       return nil
     }
-    CGImageDestinationAddImage(destination, cgImage, nil)
+    var pngProperties: [CFString: Any] = [:]
+    if let sourceProps = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] {
+      if let dpiWidth = sourceProps[kCGImagePropertyDPIWidth] {
+        pngProperties[kCGImagePropertyDPIWidth] = dpiWidth
+      }
+      if let dpiHeight = sourceProps[kCGImagePropertyDPIHeight] {
+        pngProperties[kCGImagePropertyDPIHeight] = dpiHeight
+      }
+      if let orientation = sourceProps[kCGImagePropertyOrientation] {
+        pngProperties[kCGImagePropertyOrientation] = orientation
+      }
+    }
+    CGImageDestinationAddImage(destination, cgImage, pngProperties.isEmpty ? nil : pngProperties as CFDictionary)
     guard CGImageDestinationFinalize(destination) else {
       return nil
     }

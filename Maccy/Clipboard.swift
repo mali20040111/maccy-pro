@@ -261,8 +261,23 @@ class Clipboard {
         types = types.subtracting([.microsoftLinkSource, .microsoftObjectLink, .pdf])
       }
 
+      // Drop redundant uncompressed TIFF when a PNG flavor is already provided.
+      if types.contains(.png), types.contains(.tiff), !(item.data(forType: .png)?.isEmpty ?? true) {
+        types.remove(.tiff)
+      }
+
       types.forEach { type in
-        contents.append(HistoryItemContent(type: type.rawValue, value: item.data(forType: type)))
+        // Losslessly store single-frame TIFF screenshots (e.g. PixPin) as PNG without
+        // touching the live system pasteboard.
+        if type == .tiff,
+           enabledTypes.contains(.png),
+           let tiffData = item.data(forType: .tiff),
+           let pngData = NSImage.pngData(from: tiffData),
+           pngData.count < tiffData.count {
+          contents.append(HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: pngData))
+        } else {
+          contents.append(HistoryItemContent(type: type.rawValue, value: item.data(forType: type)))
+        }
       }
     })
 

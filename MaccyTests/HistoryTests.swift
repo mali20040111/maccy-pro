@@ -673,6 +673,61 @@ extension SharedStateTests {
       #expect(history.items.toArray().isEmpty)
     }
 
+    @Test("Compresses stored TIFF images losslessly and removes redundant TIFFs")
+    func compressesStoredTIFFImages() throws {
+      let rep = try #require(NSBitmapImageRep(
+        bitmapDataPlanes: nil,
+        pixelsWide: 96,
+        pixelsHigh: 96,
+        bitsPerSample: 8,
+        samplesPerPixel: 4,
+        hasAlpha: true,
+        isPlanar: false,
+        colorSpaceName: .calibratedRGB,
+        bytesPerRow: 0,
+        bitsPerPixel: 0
+      ))
+      let tiffData = try #require(rep.tiffRepresentation(using: .none, factor: 0))
+      let pngData = try #require(rep.representation(using: .png, properties: [:]))
+
+      let tiffOnly = HistoryItem(contents: [
+        HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: tiffData)
+      ])
+      let both = HistoryItem(contents: [
+        HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: tiffData),
+        HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: pngData)
+      ])
+      Storage.shared.context.insert(tiffOnly)
+      Storage.shared.context.insert(both)
+      try Storage.shared.context.save()
+
+      let result = try Storage.shared.compressStoredTIFFImages()
+      #expect(result.converted == 1)
+      #expect(result.removedRedundant == 1)
+      #expect(tiffOnly.contents.map(\.type) == [NSPasteboard.PasteboardType.png.rawValue])
+      #expect((tiffOnly.contents.first?.value?.count ?? .max) < tiffData.count)
+      #expect(both.contents.map(\.type) == [NSPasteboard.PasteboardType.png.rawValue])
+    }
+
+    @Test("Releasing preview caches clears full preview while keeping thumbnail")
+    func releasePreviewCachesKeepsThumbnails() async throws {
+      let image = try #require(NSImage(named: "NSApplicationIcon"))
+      let item = HistoryItem(contents: [
+        HistoryItemContent(type: NSPasteboard.PasteboardType.tiff.rawValue, value: image.tiffRepresentation)
+      ])
+      let decorator = history.add(item)
+      decorator.ensureThumbnailImage()
+      _ = await decorator.thumbnailImageGenerationTask?.result
+      _ = await decorator.asyncGetPreviewImage()
+
+      #expect(decorator.thumbnailImage != nil)
+      #expect(decorator.previewImage != nil)
+
+      history.releasePreviewCaches()
+      #expect(decorator.previewImage == nil)
+      #expect(decorator.thumbnailImage != nil)
+    }
+
     @Test("Removing unpersistable contents")
     func removingUnpersistableContents() throws {
       let live = history.add(historyItem("live"))

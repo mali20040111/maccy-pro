@@ -6,6 +6,28 @@
     <description>Most recent changes with links to updates.</description>
     <language>en</language>
     <item>
+      <title>1.0.4</title>
+      <description>
+        <![CDATA[
+          <ul>
+            <li>Losslessly compressed single-frame TIFF screenshots (e.g. PixPin) to PNG on history ingestion without touching the live system pasteboard, preserving pixels, color space, and Retina DPI.</li>
+            <li>Dropped redundant TIFF flavors when PNG is already present and added a one-time lossless migration for existing stored TIFF images.</li>
+            <li>Released full-resolution preview image caches when closing the popup while keeping instant list thumbnails, drastically reducing steady-state RAM and database size.</li>
+          </ul>
+        ]]>
+      </description>
+      <pubDate>Sat, 12 Dec 2026 11:37:42 +0800</pubDate>
+      <releaseNotesLink>https://github.com/mali20040111/maccy-pro/releases/tag/v1.0.4</releaseNotesLink>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://github.com/mali20040111/maccy-pro/releases/download/v1.0.4/Maccy.app.zip"
+        sparkle:version="5"
+        sparkle:shortVersionString="1.0.4"
+        length="5582187"
+        type="application/octet-stream"
+      />
+    </item>
+    <item>
       <title>1.0.3</title>
       <description>
         <![CDATA[
