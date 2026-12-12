@@ -781,6 +781,61 @@ extension SharedStateTests {
       #expect(state.popup.isClosed())
     }
 
+    @Test("Pressing Enter on an empty list does not overwrite the system clipboard")
+    func emptyListSelectDoesNotOverwritePasteboard() {
+      let state = AppState.shared
+      let savedClearSystemClipboard = Defaults[.clearSystemClipboard]
+      defer {
+        Defaults[.clearSystemClipboard] = savedClearSystemClipboard
+        history.searchQuery = ""
+      }
+
+      Defaults[.clearSystemClipboard] = false
+      history.clearAll()
+      Clipboard.shared.pasteboard.clearContents()
+      Clipboard.shared.pasteboard.setString("keep-system-clipboard", forType: .string)
+      let changeCount = Clipboard.shared.pasteboard.changeCount
+
+      #expect(state.navigator.selection.isEmpty)
+      #expect(state.footer.selectedItem == nil)
+      #expect(history.searchQuery.isEmpty)
+
+      state.select(flags: [])
+      #expect(Clipboard.shared.pasteboard.changeCount == changeCount)
+      #expect(Clipboard.shared.pasteboard.string(forType: .string) == "keep-system-clipboard")
+
+      history.searchQuery = "typed-fallback"
+      state.select(flags: [])
+      #expect(Clipboard.shared.pasteboard.string(forType: .string) == "typed-fallback")
+      #expect(history.searchQuery.isEmpty)
+    }
+
+    @Test("Clearing history dismisses editing only when the edited item was removed")
+    func clearDismissesDeletedEditingItemOnly() {
+      let state = AppState.shared
+      defer {
+        state.finishEditing()
+      }
+
+      let pinned = history.add(historyItem("keep"))
+      history.togglePin(pinned)
+      let unpinned = history.add(historyItem("drop"))
+
+      state.beginEditing(pinned)
+      history.clear()
+      #expect(state.editingItem == pinned)
+
+      let unpinned2 = history.add(historyItem("drop-again"))
+      state.beginEditing(unpinned2)
+      history.clear()
+      #expect(state.editingItem == nil)
+      _ = unpinned
+
+      state.beginEditing(pinned)
+      history.clearAll()
+      #expect(state.editingItem == nil)
+    }
+
     @Test("requestClearHistory supports inline confirmation and suppressed mode")
     func requestClearHistoryInlineAndSuppressed() {
       let savedSuppress = Defaults[.suppressClearAlert]

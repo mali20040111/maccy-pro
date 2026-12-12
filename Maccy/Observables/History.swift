@@ -48,11 +48,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   var pasteStack: PasteStack?
   @ObservationIgnored private var sequentialPasteTask: Task<Void, Never>?
+  @ObservationIgnored private var suppressFilterSideEffects = false
   var hasNewExternalCopy: Bool = true
 
   var activeFilter: HistoryFilter = .all {
     didSet(previousFilter) {
-      guard activeFilter != previousFilter else { return }
+      guard activeFilter != previousFilter, !suppressFilterSideEffects else { return }
       updateSearchResults()
       AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
     }
@@ -91,7 +92,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   var searchQuery: String = "" {
     didSet(previousSearchQuery) {
-      guard searchQuery != previousSearchQuery else { return }
+      guard searchQuery != previousSearchQuery, !suppressFilterSideEffects else { return }
       if searchQuery.isEmpty {
         throttler.cancel()
         updateSearchResults()
@@ -328,6 +329,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func copyOnly(_ item: HistoryItemDecorator?) {
     guard let item else { return }
+    cancelSequentialPaste()
     AppState.shared.popup.close()
     Clipboard.shared.copy(item.item)
     Task {
@@ -338,6 +340,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func paste(_ item: HistoryItemDecorator?, removeFormatting: Bool = false) {
     guard let item else { return }
+    cancelSequentialPaste()
     AppState.shared.popup.close()
     Clipboard.shared.copy(item.item, removeFormatting: removeFormatting)
     Clipboard.shared.paste()
@@ -353,6 +356,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       copyOnly(selectedItems.first)
       return
     }
+    cancelSequentialPaste()
 
     let allTextOnly = selectedItems.allSatisfy { !$0.hasImage && !$0.hasFileURLs }
     if allTextOnly {
@@ -385,7 +389,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     pasteStack = nil
     AppState.shared.popup.close()
 
-    sequentialPasteTask?.cancel()
+    cancelSequentialPaste()
     sequentialPasteTask = Task { @MainActor in
       guard !Task.isCancelled else { return }
       searchQuery = ""
@@ -475,19 +479,31 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     finishClearingHistory()
   }
 
-  // Clearing changes the list in place. Never open or dismiss a panel from this path.
-  private func finishClearingHistory() {
+  private func cancelSequentialPaste() {
     sequentialPasteTask?.cancel()
     sequentialPasteTask = nil
+  }
+
+  // Clearing changes the list in place. Never open or dismiss a panel from this path.
+  private func finishClearingHistory() {
+    cancelSequentialPaste()
     interruptPasteStack()
     Clipboard.shared.clear()
 
     let state = AppState.shared
     state.cancelPendingClearHistory()
+    if let editingItem = state.editingItem,
+       !allStoredItems.contains(where: { $0.id == editingItem.id }) {
+      state.finishEditing()
+    }
     state.navigator.isManualMultiSelect = false
     state.navigator.hoverSelectionWhileKeyboardNavigating = nil
+    throttler.cancel()
+    suppressFilterSideEffects = true
     searchQuery = ""
     activeFilter = .all
+    suppressFilterSideEffects = false
+    updateSearchResults()
     state.navigator.select(item: firstPinnedItem)
   }
 
@@ -542,6 +558,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   private func performSelectionAction(for item: HistoryItemDecorator, flags modifierFlags: NSEvent.ModifierFlags) -> Bool {
     if modifierFlags.isEmpty {
+      cancelSequentialPaste()
       AppState.shared.popup.close()
       Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
       if Defaults[.pasteByDefault] {
@@ -552,13 +569,16 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     switch HistoryItemAction(modifierFlags) {
     case .copy:
+      cancelSequentialPaste()
       AppState.shared.popup.close()
       Clipboard.shared.copy(item.item)
     case .paste:
+      cancelSequentialPaste()
       AppState.shared.popup.close()
       Clipboard.shared.copy(item.item)
       Clipboard.shared.paste()
     case .pasteWithoutFormatting:
+      cancelSequentialPaste()
       AppState.shared.popup.close()
       Clipboard.shared.copy(item.item, removeFormatting: true)
       Clipboard.shared.paste()
