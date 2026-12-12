@@ -6,6 +6,7 @@ import SwiftUI
 class AppDelegate: NSObject, NSApplicationDelegate {
   nonisolated static let isTesting = CommandLine.arguments.contains("enable-testing")
   var panel: FloatingPanel<ContentView>!
+  var isRestarting = false
 
   @objc
   private lazy var statusItem: NSStatusItem = {
@@ -126,7 +127,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
-    if Defaults[.clearOnQuit] {
+    if !isRestarting && Defaults[.clearOnQuit] {
       AppState.shared.history.clear()
     }
   }

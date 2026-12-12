@@ -3,6 +3,8 @@ import SwiftData
 import SwiftUI
 
 struct ContentView: View {
+  @Default(.openPreviewAutomatically) private var openPreviewAutomatically
+  @Default(.showFooter) private var showFooter
   @State private var appState = AppState.shared
   @State private var modifierFlags = ModifierFlags()
   @State private var scenePhase: ScenePhase = .background
@@ -95,10 +97,11 @@ struct ContentView: View {
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-          Divider()
-            .overlay(Color.primary.opacity(0.08))
-
-          FooterView(footer: appState.footer)
+          if showFooter || appState.pendingClearConfirmation != nil {
+            Divider()
+              .overlay(Color.primary.opacity(0.08))
+            FooterView(footer: appState.footer)
+          }
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -114,6 +117,9 @@ struct ContentView: View {
     .environment(appState)
     .environment(modifierFlags)
     .environment(\.scenePhase, scenePhase)
+    .onChange(of: openPreviewAutomatically) { _, enabled in
+      appState.isPreviewVisible = enabled
+    }
     .onChange(of: appState.isEditingItem) { _, isEditingItem in
       searchFocused = !isEditingItem
     }

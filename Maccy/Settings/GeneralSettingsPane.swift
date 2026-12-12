@@ -4,7 +4,36 @@ import KeyboardShortcuts
 import LaunchAtLogin
 import Settings
 
+// Read only the app domain. The inherited global AppleLanguages list means "System Default".
+enum AppLanguage: String {
+  case system
+  case simplifiedChinese = "zh-Hans"
+  case english = "en"
+
+  static func read(from defaults: UserDefaults, domain: String) -> Self {
+    let languages = defaults.persistentDomain(forName: domain)?["AppleLanguages"] as? [String]
+    guard let language = languages?.first else { return .system }
+    if language == "en" || language.hasPrefix("en-") { return .english }
+    if language.hasPrefix("zh-Hans") || language == "zh-CN" { return .simplifiedChinese }
+    return .system
+  }
+
+  func save(to defaults: UserDefaults) {
+    if self == .system {
+      defaults.removeObject(forKey: "AppleLanguages")
+    } else {
+      defaults.set([rawValue], forKey: "AppleLanguages")
+    }
+  }
+}
+
 struct GeneralSettingsPane: View {
+  private static let initialLanguage = AppLanguage.read(
+    from: .standard, domain: Bundle.main.bundleIdentifier ?? "org.p0deje.Maccy"
+  )
+  @State private var language = Self.initialLanguage
+  @State private var restarting = false
+
   private let notificationsURL = URL(
     string: "x-apple.systempreferences:com.apple.preference.notifications?id=\(Bundle.main.bundleIdentifier ?? "")"
   )
@@ -30,6 +59,26 @@ struct GeneralSettingsPane: View {
           action: { updater.checkForUpdates() },
           label: { Text("CheckNow", tableName: "GeneralSettings") }
         )
+      }
+
+      Settings.Section(label: { Text("Language:") }) {
+        HStack {
+          Picker("", selection: $language) {
+            Text("System Default").tag(AppLanguage.system)
+            Text(verbatim: "简体中文").tag(AppLanguage.simplifiedChinese)
+            Text(verbatim: "English").tag(AppLanguage.english)
+          }
+          .labelsHidden()
+          .accessibilityLabel(Text("Language:"))
+          .frame(width: 150)
+          .onChange(of: language) { _, value in
+            value.save(to: .standard)
+          }
+          if language != Self.initialLanguage {
+            Button("Restart Maccy", action: restart)
+          }
+        }
+        .disabled(restarting)
       }
 
       Settings.Section(label: { Text("Open", tableName: "GeneralSettings") }) {
@@ -108,7 +157,10 @@ struct GeneralSettingsPane: View {
       Settings.Section(title: "", bottomDivider: true) {
         if let notificationsURL = notificationsURL {
           Link(destination: notificationsURL, label: {
-            Text("NotificationsAndSounds", tableName: "GeneralSettings")
+            HStack(spacing: 4) {
+              Text("NotificationsAndSounds", tableName: "GeneralSettings")
+              Image(systemName: "arrow.up.forward.square").accessibilityHidden(true)
+            }
           })
         }
       }
@@ -134,6 +186,27 @@ struct GeneralSettingsPane: View {
               .controlSize(.small)
           }
         }
+        .frame(maxWidth: 350)
+      }
+    }
+  }
+
+  private func restart() {
+    restarting = true
+    KeyboardShortcuts.disable(.popup)
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = true
+    // Flush the language override before the new process resolves its main bundle.
+    UserDefaults.standard.synchronize()
+    Task { @MainActor in
+      do {
+        _ = try await NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration)
+        AppState.shared.appDelegate?.isRestarting = true
+        AppState.shared.quit()
+      } catch {
+        KeyboardShortcuts.enable(.popup)
+        restarting = false
+        NSApp.presentError(error)
       }
     }
   }

@@ -21,7 +21,7 @@ class AppState: Sendable {
     case all
   }
 
-  var isPreviewVisible: Bool = true
+  var isPreviewVisible = Defaults[.openPreviewAutomatically]
   var editingItem: HistoryItemDecorator?
   var isEditingItem: Bool { editingItem != nil }
   var isContextMenuOpen: Bool = false

@@ -117,11 +117,11 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   var contentTypeLabel: String {
-    if hasImage { return "Image" }
-    if hasFileURLs { return "File" }
-    if isColor { return "Color" }
-    if isLink { return "Link" }
-    return "Text"
+    if hasImage { return String(localized: "Image") }
+    if hasFileURLs { return String(localized: "File") }
+    if isColor { return String(localized: "Color") }
+    if isLink { return String(localized: "Link") }
+    return String(localized: "Text")
   }
 
   var contentTypeSymbol: String {
@@ -137,9 +137,9 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     let value: String
     if hasImage {
       if let pixelSize = item.imagePixelSize {
-        value = "Image (\(Int(pixelSize.width))×\(Int(pixelSize.height)))"
+        value = String(localized: "Image (\(Int(pixelSize.width))×\(Int(pixelSize.height)))")
       } else {
-        value = "Image"
+        value = String(localized: "Image")
       }
     } else if let firstURL = fileURLs.first {
       let count = fileURLs.count

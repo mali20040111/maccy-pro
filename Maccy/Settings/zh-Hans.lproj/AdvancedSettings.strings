@@ -1,10 +1,10 @@
 "Title" = "高级";
 "TurnOff" = "暂停";
-"TurnOffDescription" = "暂停记录新的剪贴板项目。\n如果您想在复制敏感数据时通过程序调用来禁用本程序。";
+"TurnOffDescription" = "暂停记录新复制的内容。\n复制敏感信息时，也可以用以下命令暂停和恢复记录。";
 "TurnOffShellScript" = "defaults write org.p0deje.Maccy ignoreEvents true\n# 执行上述命令后再进行复制，然后执行\ndefaults write org.p0deje.Maccy ignoreEvents false";
-"TurnOffViaMenuIconDescription" = "您也可以按下 ⌥ 并单击菜单图标。\n要仅忽略下一个副本，请单击 ⌥⇧。";
+"TurnOffViaMenuIconDescription" = "按住 ⌥ 点按菜单栏图标可暂停或恢复记录。\n按住 ⌥⇧ 点按可仅忽略下一次复制。";
 "TurnOffNextShellScript" = "defaults write org.p0deje.Maccy ignoreOnlyNextEvent true\n# 执行上述命令后再进行复制，只对下一次复制有效";
 "ClearHistoryOnQuit" = "退出时清除历史记录";
-"ClearHistoryOnQuitTooltip" = "退出应用时仅保留已置顶的项目(其他历史记录将被抛弃)。";
+"ClearHistoryOnQuitTooltip" = "退出时清除所有未置顶的记录。";
 "ClearSystemClipboard" = "同时清除系统剪贴板";
 "ClearSystemClipboardTooltip" = "启用后，清除历史记录也会清除当前系统剪贴板。";

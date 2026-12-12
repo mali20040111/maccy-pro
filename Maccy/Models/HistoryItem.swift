@@ -178,18 +178,26 @@ class HistoryItem {
   var hasRichText: Bool { contentData([.rtf, .html]) != nil }
 
   var hasImage: Bool {
-    contents.contains { Self.imageTypeRawValues.contains($0.type) && $0.value != nil } || universalClipboardImage
+    imageContent != nil || universalClipboardImage
+  }
+
+  // Keep the file extension paired with the same representation as the exported bytes.
+  private var imageContent: HistoryItemContent? {
+    contents.first { Self.imageTypeRawValues.contains($0.type) && $0.value != nil }
   }
 
   var imageFileExtension: String {
-    if contents.contains(where: { $0.type == NSPasteboard.PasteboardType.png.rawValue }) { return "png" }
-    if contents.contains(where: { $0.type == NSPasteboard.PasteboardType.jpeg.rawValue }) { return "jpg" }
-    if contents.contains(where: { $0.type == NSPasteboard.PasteboardType.heic.rawValue }) { return "heic" }
-    return "tiff"
+    guard let content = imageContent else { return universalClipboardImage ? "jpg" : "tiff" }
+    switch NSPasteboard.PasteboardType(content.type) {
+    case .png: return "png"
+    case .jpeg: return "jpg"
+    case .heic: return "heic"
+    default: return "tiff"
+    }
   }
 
   var imageData: Data? {
-    var data = contentData(Self.imageTypes)
+    var data = imageContent?.value
     if data == nil, universalClipboardImage, let url = fileURLs.first {
       data = try? Data(contentsOf: url)
     }

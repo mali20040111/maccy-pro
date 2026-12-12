@@ -6,6 +6,10 @@ A high-performance, split-pane macOS clipboard manager evolved from [Maccy](http
 
 Requires **macOS Sonoma 14** or later.
 
+## Interface language
+
+Open Maccy and press ⌘, to open **General → Language**. Choose **System Default**, **简体中文**, or **English**. Click **Restart Maccy** to apply your choice. This changes only Maccy and preserves clipboard history.
+
 ## What's Improved Over Original Maccy
 
 | Area | Original Maccy | maccy-pro |

@@ -13,7 +13,12 @@ struct PreviewItemView: View {
     guard let data = item.item.imageData ?? image.tiffRepresentation else { return }
     let url = FileManager.default.temporaryDirectory
       .appendingPathComponent("MaccyPreview-\(item.id.uuidString).\(item.item.imageFileExtension)")
-    try? data.write(to: url, options: .atomic)
+    do {
+      try data.write(to: url, options: .atomic)
+    } catch {
+      NSApp.presentError(error)
+      return
+    }
     NSWorkspace.shared.open(url)
   }
 
@@ -185,10 +190,10 @@ struct PreviewItemView: View {
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(.primary)
             }
+            Text("·").foregroundStyle(.tertiary)
           }
 
           if item.hasImage, let pixelSize = item.item.imagePixelSize {
-            Text("·").foregroundStyle(.tertiary)
             Text("\(Int(pixelSize.width)) × \(Int(pixelSize.height))")
               .font(.system(size: 11.5))
               .foregroundStyle(.secondary)
@@ -199,12 +204,10 @@ struct PreviewItemView: View {
                 .foregroundStyle(.secondary)
             }
           } else if !item.hasFileURLs {
-            Text("·").foregroundStyle(.tertiary)
             Text("\(item.characterCount) chars · \(item.wordCount) words")
               .font(.system(size: 11.5))
               .foregroundStyle(.secondary)
           } else {
-            Text("·").foregroundStyle(.tertiary)
             Text("\(item.fileURLs.count) file(s)")
               .font(.system(size: 11.5))
               .foregroundStyle(.secondary)
@@ -216,7 +219,7 @@ struct PreviewItemView: View {
 
         HStack(spacing: 6) {
           HStack(spacing: 4) {
-            Text("Copied")
+            Text("First copied")
             Text(item.item.firstCopiedAt, style: .date)
             Text(item.item.firstCopiedAt, style: .time)
           }

@@ -6,6 +6,29 @@
     <description>Most recent changes with links to updates.</description>
     <language>en</language>
     <item>
+      <title>1.0.6</title>
+      <description>
+        <![CDATA[
+          <ul>
+            <li>在通用设置中切换简体中文、英文或跟随系统。菜单、底栏、预览和快捷指令已补齐简体中文翻译。</li>
+            <li>修复批量复制长文本截断、快捷指令序号越界和图片导出覆盖，优化窄窗口布局与数字快捷键刷新。</li>
+            <li>Choose Simplified Chinese, English or System Default in General settings, then restart Maccy.</li>
+            <li>Preserve full text during multi-copy, handle invalid Shortcuts indices, and export images to distinct files. Improve compact layouts and numeric shortcut updates.</li>
+          </ul>
+        ]]>
+      </description>
+      <pubDate>Sat, 12 Dec 2026 21:27:35 +0800</pubDate>
+      <releaseNotesLink>https://github.com/mali20040111/maccy-pro/releases/tag/v1.0.6</releaseNotesLink>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure
+        url="https://github.com/mali20040111/maccy-pro/releases/download/v1.0.6/Maccy.app.zip"
+        sparkle:version="7"
+        sparkle:shortVersionString="1.0.6"
+        length="5588735"
+        type="application/octet-stream"
+      />
+    </item>
+    <item>
       <title>1.0.5</title>
       <description>
         <![CDATA[

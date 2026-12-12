@@ -22,7 +22,7 @@ struct HistoryListView: View {
   }
 
   @ViewBuilder
-  private func sectionHeader(_ title: String, count: Int) -> some View {
+  private func sectionHeader(_ title: LocalizedStringKey, count: Int) -> some View {
     HStack(spacing: 6) {
       Text(title)
         .font(.system(size: 11, weight: .semibold))
@@ -50,7 +50,9 @@ struct HistoryListView: View {
           Image(systemName: appState.history.isFiltering ? "line.3.horizontal.decrease.circle" : "doc.on.clipboard")
             .font(.system(size: 28, weight: .light))
             .foregroundStyle(.tertiary)
-          Text(appState.history.isFiltering ? "No matching entries" : "Clipboard history is empty")
+          Text(appState.history.isFiltering
+               ? String(localized: "No matching entries")
+               : String(localized: "Clipboard history is empty"))
             .font(.system(size: 13, weight: .medium))
             .foregroundStyle(.secondary)
           if appState.history.activeFilter != .all {

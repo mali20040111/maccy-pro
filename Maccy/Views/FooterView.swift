@@ -26,7 +26,8 @@ private struct KeycapBadge: View {
 }
 
 private struct FooterActionButton: View {
-  let title: String
+  @Environment(\.controlSize) private var controlSize
+  let title: LocalizedStringKey
   let keys: [String]
   var isPrimary: Bool = false
   var isDisabled: Bool = false
@@ -39,10 +40,17 @@ private struct FooterActionButton: View {
       HStack(spacing: 5) {
         Text(title)
           .font(.system(size: 12, weight: isPrimary ? .semibold : .medium))
+          .fixedSize()
           .foregroundStyle(isPrimary ? .primary : .secondary)
-        KeycapBadge(keys: keys)
+        if controlSize == .small {
+          Text(keys.joined())
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.secondary)
+        } else {
+          KeycapBadge(keys: keys)
+        }
       }
-      .padding(.horizontal, 6)
+      .padding(.horizontal, controlSize == .small ? 3 : 6)
       .padding(.vertical, 4)
       .background(
         RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -61,7 +69,7 @@ private struct FooterActionButton: View {
 
 private struct FooterIconButton: View {
   let systemImage: String
-  let help: String
+  let help: LocalizedStringKey
   let action: () -> Void
 
   @State private var isHovered = false
@@ -82,7 +90,8 @@ private struct FooterIconButton: View {
     .onHover { hovering in
       isHovered = hovering
     }
-    .help(help)
+    .help(Text(help))
+    .accessibilityLabel(Text(help))
   }
 }
 
@@ -101,6 +110,22 @@ struct FooterView: View {
   }
 
   var body: some View {
+    ViewThatFits(in: .horizontal) {
+      controls(compact: false)
+      controls(compact: true).controlSize(.small)
+    }
+    .lineLimit(1)
+    .padding(.horizontal, 14)
+    .frame(height: 38)
+    .background(Color.primary.opacity(0.02))
+    .onChange(of: scenePhase) {
+      if scenePhase == .active {
+        accessibilityAllowed = Accessibility.isAllowed
+      }
+    }
+  }
+
+  private func controls(compact: Bool) -> some View {
     HStack(spacing: 6) {
       // Left status summary + stable-order indicator
       HStack(spacing: 6) {
@@ -109,6 +134,7 @@ struct FooterView: View {
           .foregroundStyle(.secondary)
 
         Text("\(visibleCount) items")
+          .fixedSize()
           .font(.system(size: 11, weight: .medium))
           .foregroundStyle(.secondary)
 
@@ -124,6 +150,7 @@ struct FooterView: View {
                 .font(.system(size: 10))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Text("Exit Multiple Selection"))
             .excludeFromWindowMovableByBackground()
           }
           .foregroundStyle(Color.accentColor)
@@ -168,7 +195,7 @@ struct FooterView: View {
           .onHover { hovering in
             isSortHovered = hovering
           }
-          .help("\(sortBy.detailDescription) Click to switch sort order.")
+          .help(Text("\(sortBy.detailDescription) Click to switch sort order."))
         }
 
         if pasteByDefault && !accessibilityAllowed {
@@ -178,8 +205,10 @@ struct FooterView: View {
             HStack(spacing: 4) {
               Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 9))
-              Text("Grant Accessibility")
-                .font(.system(size: 10.5, weight: .semibold))
+              if !compact {
+                Text("Grant Accessibility")
+                  .font(.system(size: 10.5, weight: .semibold))
+              }
             }
             .foregroundStyle(.orange)
             .padding(.horizontal, 7)
@@ -188,6 +217,7 @@ struct FooterView: View {
           }
           .buttonStyle(.plain)
           .excludeFromWindowMovableByBackground()
+          .accessibilityLabel(Text("Grant Accessibility"))
           .help("macOS Accessibility permission is required for Enter auto-paste. Click to open Settings.")
         }
       }
@@ -197,7 +227,8 @@ struct FooterView: View {
       // Right action hints or non-blocking inline clear confirmation
       if let clearMode = appState.pendingClearConfirmation {
         HStack(spacing: 6) {
-          Text(clearMode == .all ? "Clear all incl. pinned?" : "Clear all history?")
+          Text(clearMode == .all ? String(localized: "Clear all items including pinned?")
+                                 : String(localized: "Clear unpinned items?"))
             .font(.system(size: 12, weight: .medium))
             .foregroundStyle(.secondary)
 
@@ -286,7 +317,7 @@ struct FooterView: View {
         }
 
         if appState.history.totalCount > 0 {
-          FooterActionButton(title: "Clear All", keys: ["⌘", "⌥", "⌫"]) {
+          FooterActionButton(title: "Clear History", keys: ["⌘", "⌥", "⌫"]) {
             let includePinned = NSEvent.modifierFlags.contains(.shift)
             appState.requestClearHistory(includePinned: includePinned)
           }
@@ -302,14 +333,6 @@ struct FooterView: View {
       // Single Settings button (About & Quit live inside Settings)
       FooterIconButton(systemImage: "gearshape", help: "Settings… (⌘,)") {
         appState.openPreferences()
-      }
-    }
-    .padding(.horizontal, 14)
-    .frame(height: 38)
-    .background(Color.primary.opacity(0.02))
-    .onChange(of: scenePhase) {
-      if scenePhase == .active {
-        accessibilityAllowed = Accessibility.isAllowed
       }
     }
   }

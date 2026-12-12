@@ -2,20 +2,24 @@ import Cocoa
 
 class About {
   private let subtitle = NSAttributedString(
-    string: "High-performance split-pane clipboard manager for macOS.",
+    string: String(localized: "High-performance split-pane clipboard manager for macOS."),
     attributes: [.foregroundColor: NSColor.secondaryLabelColor]
   )
 
   private var links: NSMutableAttributedString {
-    let text = "GitHub │ Releases │ Issues"
-    let string = NSMutableAttributedString(
-      string: text,
-      attributes: [.foregroundColor: NSColor.labelColor]
-    )
-    let nsText = text as NSString
-    string.addAttribute(.link, value: "https://github.com/mali20040111/maccy-pro", range: nsText.range(of: "GitHub"))
-    string.addAttribute(.link, value: "https://github.com/mali20040111/maccy-pro/releases", range: nsText.range(of: "Releases"))
-    string.addAttribute(.link, value: "https://github.com/mali20040111/maccy-pro/issues", range: nsText.range(of: "Issues"))
+    let repository = "https://github.com/mali20040111/maccy-pro"
+    let links = [
+      ("GitHub", repository),
+      (String(localized: "Releases"), repository + "/releases"),
+      (String(localized: "Issues"), repository + "/issues")
+    ]
+    let string = NSMutableAttributedString()
+    for (title, url) in links {
+      if string.length > 0 {
+        string.append(NSAttributedString(string: " │ ", attributes: [.foregroundColor: NSColor.labelColor]))
+      }
+      string.append(NSAttributedString(string: title, attributes: [.link: url]))
+    }
     return string
   }
 

@@ -49,7 +49,7 @@ enum HistoryItemContextMenuBuilder {
   ) {
     addItem(
       to: menu,
-      title: "Paste",
+      title: String(localized: "Paste"),
       symbol: "doc.on.clipboard",
       keyEquivalent: "\r",
       modifiers: [],
@@ -61,7 +61,7 @@ enum HistoryItemContextMenuBuilder {
     if (item.hasRichText || item.hasPlainText) && !item.hasImage && !item.hasFileURLs {
       addItem(
         to: menu,
-        title: "Paste Without Formatting",
+        title: String(localized: "Paste Without Formatting"),
         symbol: "text.alignleft",
         target: target
       ) {
@@ -71,7 +71,7 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: "Copy",
+      title: String(localized: "Copy"),
       symbol: "doc.on.doc",
       keyEquivalent: "c",
       modifiers: [.command],
@@ -84,7 +84,7 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: item.isPinned ? "Unpin" : "Pin",
+      title: item.isPinned ? String(localized: "Unpin") : String(localized: "Pin"),
       symbol: item.isPinned ? "pin.slash" : "pin",
       keyEquivalent: "p",
       modifiers: [.option],
@@ -96,7 +96,7 @@ enum HistoryItemContextMenuBuilder {
     if item.hasPlainText || item.hasRichText || item.hasImage {
       addItem(
         to: menu,
-        title: "Edit…",
+        title: String(localized: "Edit…"),
         symbol: "pencil",
         target: target
       ) {
@@ -108,7 +108,7 @@ enum HistoryItemContextMenuBuilder {
        let url = URL(string: item.previewText.string.trimmingCharacters(in: .whitespacesAndNewlines)) {
       addItem(
         to: menu,
-        title: "Open Link",
+        title: String(localized: "Open Link"),
         symbol: "arrow.up.right.square",
         target: target
       ) {
@@ -121,7 +121,7 @@ enum HistoryItemContextMenuBuilder {
        !item.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
       addItem(
         to: menu,
-        title: "Copy Extracted Text",
+        title: String(localized: "Copy Extracted Text"),
         symbol: "text.viewfinder",
         target: target
       ) {
@@ -133,7 +133,7 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: "Delete",
+      title: String(localized: "Delete"),
       symbol: "trash",
       keyEquivalent: "x",
       modifiers: [.control],
@@ -153,7 +153,7 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: "Paste All (\(count))",
+      title: String(localized: "Paste All (\(count))"),
       symbol: "doc.on.clipboard",
       keyEquivalent: "\r",
       modifiers: [],
@@ -164,7 +164,7 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: "Paste Queue (\(count))",
+      title: String(localized: "Paste Queue (\(count))"),
       symbol: "list.number",
       keyEquivalent: "\r",
       modifiers: [.command],
@@ -175,7 +175,7 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: "Copy (\(count))",
+      title: String(localized: "Copy (\(count))"),
       symbol: "doc.on.doc",
       keyEquivalent: "c",
       modifiers: [.command],
@@ -190,7 +190,7 @@ enum HistoryItemContextMenuBuilder {
     let allUnpinned = selectedItems.allSatisfy(\.isUnpinned)
     addItem(
       to: menu,
-      title: allPinned ? "Unpin (\(count))" : "Pin (\(count))",
+      title: allPinned ? String(localized: "Unpin (\(count))") : String(localized: "Pin (\(count))"),
       symbol: allPinned ? "pin.slash" : "pin",
       keyEquivalent: "p",
       modifiers: [.option],
@@ -204,7 +204,7 @@ enum HistoryItemContextMenuBuilder {
 
     addItem(
       to: menu,
-      title: "Delete (\(count) items)",
+      title: String(localized: "Delete (\(count) items)"),
       symbol: "trash",
       keyEquivalent: "x",
       modifiers: [.control],

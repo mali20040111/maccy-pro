@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SearchFieldView: View {
   var placeholder: LocalizedStringKey
+  var showIcon = true
   @Binding var query: String
 
   @Environment(AppState.self) private var appState
@@ -11,10 +12,12 @@ struct SearchFieldView: View {
       Image(systemName: "magnifyingglass")
         .font(.system(size: 14, weight: .medium))
         .foregroundStyle(.secondary)
+        .opacity(showIcon ? 1 : 0)
         .accessibilityHidden(true)
 
       TextField(placeholder, text: $query)
         .font(.system(size: 15, weight: .regular))
+        .accessibilityLabel(Text("search_placeholder"))
         .disableAutocorrection(true)
         .lineLimit(1)
         .textFieldStyle(.plain)

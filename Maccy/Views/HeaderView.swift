@@ -2,15 +2,24 @@ import Defaults
 import SwiftUI
 
 struct HeaderView: View {
+  @Default(.showSearch) private var showSearch
+  @Default(.searchVisibility) private var searchVisibility
+  @Default(.showTitle) private var showTitle
   @State private var appState = AppState.shared
   @Environment(\.scenePhase) private var scenePhase
 
   @FocusState.Binding var searchFocused: Bool
 
   var body: some View {
+    let showField = showSearch && searchVisibility == .always || !appState.history.searchQuery.isEmpty
     HStack(spacing: 12) {
+      if showField && showTitle {
+        Text(verbatim: "Maccy").font(.headline)
+      }
+      // Keep the field focused for type-to-search, including IME composition.
       SearchFieldView(
-        placeholder: "search_placeholder",
+        placeholder: showField ? "search_placeholder" : "",
+        showIcon: showField,
         query: $appState.history.searchQuery
       )
       .focused($searchFocused)

@@ -28,6 +28,88 @@ extension SharedStateTests {
       Defaults[.pinTo] = savedPinTo
     }
 
+    @Test("Changing the app language only overrides the app domain and supports reverting")
+    func appLanguagePreference() throws {
+      let domain = "MaccyTests.language.\(UUID().uuidString)"
+      let defaults = try #require(UserDefaults(suiteName: domain))
+      defer { defaults.removePersistentDomain(forName: domain) }
+      defaults.set(true, forKey: "unrelated")
+      #expect(AppLanguage.read(from: defaults, domain: domain) == .system)
+      for choice in [AppLanguage.simplifiedChinese, .english, .system] {
+        choice.save(to: defaults)
+        #expect(AppLanguage.read(from: defaults, domain: domain) == choice)
+      }
+      #expect(defaults.persistentDomain(forName: domain)?["AppleLanguages"] == nil)
+      #expect(defaults.bool(forKey: "unrelated"))
+    }
+
+    @Test("Shortcut item numbers are one-based and respect the visible history")
+    func intentNumbers() throws {
+      #expect(throws: AppIntentError.self) { try history.itemForIntent(number: 1) }
+      let first = history.add(historyItem("https://example.com"))
+      let second = history.add(historyItem("second"))
+      #expect(try history.itemForIntent(number: 1) == second)
+      #expect(try history.itemForIntent(number: 2) == first)
+      for invalid in [Int.min, -1, 0, 3, Int.max] {
+        #expect(throws: AppIntentError.self) { try history.itemForIntent(number: invalid) }
+      }
+      history.activeFilter = .links
+      defer { history.activeFilter = .all }
+      #expect(try history.itemForIntent(number: 1) == first)
+      #expect(throws: AppIntentError.self) { try history.itemForIntent(number: 2) }
+    }
+
+    @Test("Multi-copy preserves the full text beyond the preview's UTF-8 limit")
+    func multiCopyLongText() {
+      let text = String(repeating: "长", count: 4000) + "末尾"
+      let first = history.add(historyItem(text))
+      let second = history.add(historyItem("下一条"))
+      #expect(first.previewText.isTruncated)
+      history.copySelectedItems([first, second])
+      #expect(Clipboard.shared.pasteboard.string(forType: .string) == text + "\n下一条")
+    }
+
+    @Test("Numbered rows release shortcuts on filter, pin and unpin")
+    func numberedRows() {
+      Defaults[.size] = 20
+      let link = history.add(historyItem("https://example.com"))
+      for i in 1...10 { history.add(historyItem("row \(i)")) }
+      #expect(link.shortcuts.isEmpty)
+      history.activeFilter = .links
+      #expect(!link.shortcuts.isEmpty)
+      history.togglePin(link)
+      let pinnedKeys = link.shortcuts.map(\.key)
+      history.activeFilter = .all
+      #expect(!pinnedKeys.isEmpty)
+      #expect(link.shortcuts.map(\.key) == pinnedKeys)
+      history.togglePin(link)
+      #expect(link.shortcuts.isEmpty)
+      #expect(history.unpinnedItems.filter { !$0.shortcuts.isEmpty }.count == 9)
+    }
+
+    @Test("An image with several representations gets the extension of the selected bytes")
+    func imageExportExtension() {
+      let image = HistoryItem(contents: [
+        HistoryItemContent(type: NSPasteboard.PasteboardType.jpeg.rawValue, value: Data([1])),
+        HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: Data([2]))
+      ])
+      #expect(image.imageFileExtension == (image.imageData == Data([1]) ? "jpg" : "png"))
+    }
+
+    @Test("History filter and preview labels follow the app language")
+    func localizedLabels() {
+      let language = Bundle.main.preferredLocalizations.first
+      let labels = HistoryFilter.allCases.map(\.title)
+      let item = history.add(historyItem("https://example.com"))
+      if language == "zh-Hans" {
+        #expect(labels == ["全部类型", "图片", "文本", "链接", "文件", "颜色"])
+        #expect(item.contentTypeLabel == "链接")
+      } else if language == "en" {
+        #expect(labels == ["All Types", "Images", "Text", "Links", "Files", "Colors"])
+        #expect(item.contentTypeLabel == "Link")
+      }
+    }
+
     @Test("Default is empty")
     func defaultIsEmpty() {
       #expect(history.items.toArray() == [])
@@ -550,29 +632,27 @@ extension SharedStateTests {
       appState.navigator.select(item: link)
       let singleMenu = HistoryItemContextMenuBuilder.buildMenu(for: link, appState: appState)
       let singleTitles = singleMenu.items.compactMap { $0.isSeparatorItem ? nil : $0.title }
-      #expect(singleTitles.contains("Paste"))
-      #expect(singleTitles.contains("Copy"))
-      #expect(singleTitles.contains("Pin"))
-      #expect(singleTitles.contains("Edit…"))
-      #expect(singleTitles.contains("Open Link"))
-      #expect(singleTitles.contains("Delete"))
-      #expect(!singleTitles.contains(where: { $0.localizedCaseInsensitiveContains("clear") }))
+      let chinese = Bundle.main.preferredLocalizations.first == "zh-Hans"
+      if chinese {
+        #expect(singleTitles == ["粘贴", "粘贴为纯文本", "复制", "置顶", "编辑…", "打开链接", "删除"])
+      } else {
+        #expect(singleTitles == ["Paste", "Paste Without Formatting", "Copy", "Pin", "Edit…", "Open Link", "Delete"])
+      }
 
       appState.navigator.addToSelection(item: text)
       let multiMenu = HistoryItemContextMenuBuilder.buildMenu(for: link, appState: appState)
       let multiTitles = multiMenu.items.compactMap { $0.isSeparatorItem ? nil : $0.title }
-      #expect(multiTitles.first == "Paste All (2)")
-      #expect(multiTitles.contains("Paste Queue (2)"))
-      #expect(multiTitles.contains("Copy (2)"))
-      #expect(multiTitles.contains("Pin (2)"))
-      #expect(multiTitles.contains("Delete (2 items)"))
-      #expect(!multiTitles.contains(where: { $0.localizedCaseInsensitiveContains("clear") }))
+      if chinese {
+        #expect(multiTitles == ["全部粘贴（2 项）", "粘贴队列（2 项）", "复制（2 项）", "置顶（2 项）", "删除（2 项）"])
+      } else {
+        #expect(multiTitles == ["Paste All (2)", "Paste Queue (2)", "Copy (2)", "Pin (2)", "Delete (2 items)"])
+      }
 
       history.togglePin(link)
       appState.navigator.select(item: link)
       appState.navigator.addToSelection(item: text)
       let mixedMenu = HistoryItemContextMenuBuilder.buildMenu(for: link, appState: appState)
-      let pinItem = mixedMenu.items.first { $0.title == "Pin (2)" }
+      let pinItem = mixedMenu.items.first { $0.title == (chinese ? "置顶（2 项）" : "Pin (2)") }
       #expect(pinItem?.isEnabled == false)
 
       appState.beginEditing(text)

@@ -6,6 +6,7 @@ private nonisolated struct ItemContents: Sendable {
   let html: Data?
   let file: URL?
   let image: Data?
+  let imageExtension: String
   let rtf: Data?
 }
 
@@ -23,8 +24,6 @@ struct Get: AppIntent, CustomIntentMigratedAppIntent {
 
   @Parameter(title: "Number", default: 1)
   var number: Int
-
-  private let positionOffset = 1
 
   static var parameterSummary: some ParameterSummary {
     When(\.$selected, .equalTo, false) {
@@ -45,10 +44,7 @@ struct Get: AppIntent, CustomIntentMigratedAppIntent {
       if selected {
         item = AppState.shared.navigator.selection.first?.item
       } else {
-        let index = number - positionOffset
-        if AppState.shared.history.items.count >= index {
-          item = AppState.shared.history.items[index].item
-        }
+        item = try AppState.shared.history.itemForIntent(number: number).item
       }
 
       guard let item else {
@@ -60,6 +56,7 @@ struct Get: AppIntent, CustomIntentMigratedAppIntent {
         html: item.htmlData,
         file: item.fileURLs.first,
         image: item.imageData,
+        imageExtension: item.imageFileExtension,
         rtf: item.rtfData
       )
     }
@@ -76,7 +73,8 @@ struct Get: AppIntent, CustomIntentMigratedAppIntent {
     }
 
     if let imageData = contents.image {
-      let file = URL.documentsDirectory.appending(path: "image.png")
+      let file = FileManager.default.temporaryDirectory
+        .appendingPathComponent("Maccy-\(UUID().uuidString).\(contents.imageExtension)")
       try imageData.write(to: file, options: [.atomic, .completeFileProtection])
       intentItem.image = file
     }

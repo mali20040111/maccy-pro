@@ -13,17 +13,11 @@ struct Delete: AppIntent, CustomIntentMigratedAppIntent {
     Summary("Delete \(\.$number) Item from Clipboard History")
   }
 
-  private let positionOffset = 1
-
   func perform() async throws -> some IntentResult {
     try await MainActor.run {
-      let items = AppState.shared.history.items
-      let index = number - positionOffset
-      guard items.count >= index else {
-        throw AppIntentError.notFound
-      }
+      let item = try AppState.shared.history.itemForIntent(number: number)
 
-      AppState.shared.history.delete(items[index])
+      AppState.shared.history.delete(item)
     }
 
     return .result()

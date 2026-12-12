@@ -104,12 +104,12 @@ struct ItemEditorView: View {
 
       HStack {
         Spacer()
-        Button(Self.cancelButtonTitle, role: .cancel) {
+        Button("Cancel", role: .cancel) {
           dismiss()
         }
         .keyboardShortcut(.cancelAction)
 
-        Button(Self.doneButtonTitle, action: saveChanges)
+        Button("Done", action: saveChanges)
           .keyboardShortcut(.return, modifiers: .command)
           .disabled(!hasChangesToApply)
       }
@@ -123,22 +123,6 @@ struct ItemEditorView: View {
       focusedField = item.hasImage ? .pin : .title
     }
     .onExitCommand { dismiss() }
-  }
-
-  private static var cancelButtonTitle: String {
-    appKitString("Cancel")
-  }
-
-  private static var doneButtonTitle: String {
-    appKitString("Done")
-  }
-
-  private static func appKitString(_ key: String) -> String {
-    guard let bundle = Bundle(identifier: "com.apple.AppKit") else {
-      return key
-    }
-
-    return NSLocalizedString(key, bundle: bundle, value: key, comment: "")
   }
 
   @ViewBuilder

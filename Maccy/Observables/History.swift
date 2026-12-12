@@ -20,12 +20,12 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
 
   var title: String {
     switch self {
-    case .all: return "All Types"
-    case .images: return "Images"
-    case .text: return "Text"
-    case .links: return "Links"
-    case .files: return "Files"
-    case .colors: return "Colors"
+    case .all: return String(localized: "All Types")
+    case .images: return String(localized: "Images")
+    case .text: return String(localized: "Text")
+    case .links: return String(localized: "Links")
+    case .files: return String(localized: "Files")
+    case .colors: return String(localized: "Colors")
     }
   }
 
@@ -356,7 +356,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let allTextOnly = selectedItems.allSatisfy { !$0.hasImage && !$0.hasFileURLs }
     if allTextOnly {
       let merged = selectedItems
-        .map { $0.previewText.string }
+        .map { $0.previewText.isTruncated ? $0.item.previewableText : $0.previewText.string }
         .joined(separator: "\n")
       AppState.shared.popup.close()
       Clipboard.shared.copyInMaccy(merged)
@@ -420,6 +420,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   func clear() {
     allUnpinnedItems.forEach(cleanup)
     allUnpinnedItems.removeAll()
+    numberedItems.removeAll()
     filteredUnpinnedItems.removeAll()
     sessionLog.removeValues { $0.pin == nil }
 
@@ -446,6 +447,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     allPinnedItems.forEach(cleanup)
     allUnpinnedItems.forEach(cleanup)
     allUnpinnedItems.removeAll()
+    numberedItems.removeAll()
     filteredPinnedItems.removeAll()
     filteredUnpinnedItems.removeAll()
     pinManager.removeAll()
@@ -632,10 +634,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let wasPinned = item.isPinned
     pinManager.toggle(item)
     guard item.isPinned != wasPinned else { return }
+    item.shortcuts = item.item.pin.map { KeyShortcut.create(character: $0) } ?? []
 
     if wasPinned {
       insertUnpinned(item)
     } else {
+      numberedItems.removeAll { $0 == item }
       allUnpinnedItems.removeAll { $0 == item }
     }
 
@@ -665,6 +669,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let wasPinned = itemDecorator.isPinned
     pinManager.updatePin(of: itemDecorator, to: pin)
     if !wasPinned && itemDecorator.isPinned {
+      numberedItems.removeAll { $0 == itemDecorator }
       allUnpinnedItems.removeAll { $0 == itemDecorator }
     }
     updateShortcuts()
@@ -765,7 +770,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func updateTitlesForSpecialSymbols() {
-    for item in allStoredItems where item.item.imageData == nil {
+    for item in allStoredItems where !item.hasImage {
       updateTitle(item: item, title: item.item.generateTitle())
     }
     if isFiltering {
@@ -779,16 +784,17 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     item.item.title = title
   }
 
+  // Only nine rows can have numeric shortcuts. Clear the previous owners even when filtered out.
+  @ObservationIgnored private var numberedItems: [HistoryItemDecorator] = []
+
   private func updateUnpinnedShortcuts() {
-    let shortcutItems = unpinnedItems.filter(\.isVisible)
-    for item in shortcutItems {
+    for item in numberedItems {
       item.shortcuts = []
     }
 
-    var index = 1
-    for item in shortcutItems.prefix(9) {
-      item.shortcuts = KeyShortcut.create(character: String(index))
-      index += 1
+    numberedItems = Array(unpinnedItems.lazy.filter(\.isVisible).prefix(9))
+    for (index, item) in numberedItems.enumerated() {
+      item.shortcuts = KeyShortcut.create(character: String(index + 1))
     }
   }
 }

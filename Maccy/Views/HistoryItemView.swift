@@ -68,7 +68,7 @@ struct HistoryItemView: View {
     .onAppear {
       item.ensureThumbnailImage()
     }
-    .accessibilityAction(named: Text(item.isPinned ? "history_item_unpin_action" : "history_item_pin_action")) {
+    .accessibilityAction(named: item.isPinned ? Text("history_item_unpin_action") : Text("history_item_pin_action")) {
       appState.history.togglePin(item)
     }
     .accessibilityAction(named: Text("history_item_delete_action")) {
