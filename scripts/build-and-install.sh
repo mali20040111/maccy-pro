@@ -25,7 +25,7 @@ if ! xcodebuild \
   -scheme Maccy \
   -configuration Release \
   -derivedDataPath "${DERIVED_DATA}" \
-  CODE_SIGN_IDENTITY="${SIGN_ID}" \
+  CODE_SIGN_IDENTITY="-" \
   CODE_SIGNING_REQUIRED=NO \
   CODE_SIGNING_ALLOWED=YES \
   DEVELOPMENT_TEAM="" \
