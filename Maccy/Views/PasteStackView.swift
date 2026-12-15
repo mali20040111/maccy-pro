@@ -117,7 +117,9 @@ struct PasteStackView: View {
           }
         }
       }
-      .hoverSelectionId(stack.id)
+      .onTapGesture {
+        appState.navigator.selectWithoutScrolling(id: stack.id)
+      }
     }
   }
 }

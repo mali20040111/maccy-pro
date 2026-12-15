@@ -67,6 +67,7 @@ class NavigationManager { // swiftlint:disable:this type_body_length
   var hoverSelectionWhileKeyboardNavigating: UUID?
   var isKeyboardNavigating: Bool = true {
     didSet {
+      guard isKeyboardNavigating != oldValue else { return }
       updateSelectionState()
     }
   }
@@ -75,7 +76,7 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     if !isKeyboardNavigating && !isMultiSelectInProgress && !isDragAndDropInProgress,
        let hoverSelection = hoverSelectionWhileKeyboardNavigating {
       hoverSelectionWhileKeyboardNavigating = nil
-      select(id: hoverSelection)
+      selectWithoutScrolling(id: hoverSelection)
     }
   }
 
@@ -128,7 +129,7 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     }
   }
 
-  func addToSelection(item: HistoryItemDecorator) {
+  func addToSelection(item: HistoryItemDecorator, shouldScroll: Bool = true) {
     var newSelectionState = selection
     var newLeadItem = leadHistoryItem
 
@@ -149,14 +150,17 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     withTransaction(Transaction()) {
       selection = newSelectionState
       leadHistoryItem = newLeadItem
-      scrollTarget = leadSelection
+      if shouldScroll {
+        scrollTarget = leadSelection
+      }
     }
   }
 
   func extendSelection(
     from fromItem: HistoryItemDecorator,
     to toItem: HistoryItemDecorator,
-    isRange: Bool
+    isRange: Bool,
+    shouldScroll: Bool = true
   ) {
     var newSelectionState = selection
 
@@ -179,7 +183,9 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     withTransaction(Transaction()) {
       selection = newSelectionState
       leadHistoryItem = toItem
-      scrollTarget = leadSelection
+      if shouldScroll {
+        scrollTarget = leadSelection
+      }
     }
   }
 

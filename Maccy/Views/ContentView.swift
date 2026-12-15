@@ -58,9 +58,6 @@ struct ContentView: View {
               .onAppear {
                 searchFocused = true
               }
-              .onMouseMove {
-                appState.navigator.isKeyboardNavigating = false
-              }
 
               if appState.isPreviewVisible {
                 ZStack {

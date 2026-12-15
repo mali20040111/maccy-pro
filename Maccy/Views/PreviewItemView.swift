@@ -8,6 +8,7 @@ struct PreviewItemView: View {
   var item: HistoryItemDecorator
 
   @Environment(AppState.self) private var appState
+  @State private var failedImageItemID: UUID?
 
   private func openImageInPreview(_ image: NSImage) {
     guard let data = item.item.imageData ?? image.tiffRepresentation else { return }
@@ -23,6 +24,19 @@ struct PreviewItemView: View {
   }
 
   @ViewBuilder
+  private func imagePreviewContent(_ image: NSImage) -> some View {
+    Image(nsImage: image)
+      .resizable()
+      .aspectRatio(contentMode: .fit)
+      .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+      .shadow(color: Color.black.opacity(0.12), radius: 6, x: 0, y: 2)
+      .padding(8)
+      .onTapGesture(count: 2) {
+        openImageInPreview(image)
+      }
+  }
+
+  @ViewBuilder
   private func previewCanvas() -> some View {
     if item.hasImage {
       ZStack(alignment: .topTrailing) {
@@ -30,27 +44,32 @@ struct PreviewItemView: View {
           RoundedRectangle(cornerRadius: 10, style: .continuous)
             .fill(Color.primary.opacity(0.03))
 
-          AsyncView<NSImage?, _, _>(id: item.id) {
-            return await item.asyncGetPreviewImage()
-          } content: { image in
-            if let image {
-              Image(nsImage: image)
-                .resizable()
-                .aspectRatio(contentMode: .fit)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                .shadow(color: Color.black.opacity(0.12), radius: 6, x: 0, y: 2)
-                .padding(8)
-                .onTapGesture(count: 2) {
-                  openImageInPreview(image)
-                }
-            } else {
-              Image(systemName: "photo.badge.exclamationmark")
-                .font(.system(size: 28))
-                .symbolRenderingMode(.multicolor)
+          if let image = item.previewImage {
+            imagePreviewContent(image)
+          } else if failedImageItemID == item.id {
+            Image(systemName: "photo.badge.exclamationmark")
+              .font(.system(size: 28))
+              .symbolRenderingMode(.multicolor)
+          } else {
+            Group {
+              if let thumbnail = item.thumbnailImage {
+                Image(nsImage: thumbnail)
+                  .resizable()
+                  .aspectRatio(contentMode: .fit)
+                  .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                  .padding(8)
+              } else {
+                ProgressView()
+                  .controlSize(.small)
+              }
             }
-          } placeholder: {
-            ProgressView()
-              .controlSize(.small)
+            .task(id: item.id) {
+              let loaded = await item.asyncGetPreviewImage()
+              guard !Task.isCancelled else { return }
+              if loaded == nil {
+                failedImageItemID = item.id
+              }
+            }
           }
         }
         .overlay(

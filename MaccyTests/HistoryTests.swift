@@ -937,6 +937,34 @@ extension SharedStateTests {
       try assertStorageCounts(items: 1, contents: 1)
     }
 
+    @Test("Mouse selection transitions do not trigger forced scrollTarget jumps")
+    func mouseSelectionDoesNotForceScroll() {
+      let first = history.add(historyItem("first"))
+      let second = history.add(historyItem("second"))
+      let third = history.add(historyItem("third"))
+      let navigator = AppState.shared.navigator
+
+      navigator.select(item: first)
+      navigator.scrollTarget = nil
+      navigator.isKeyboardNavigating = true
+      navigator.hoverSelectionWhileKeyboardNavigating = third.id
+
+      navigator.isKeyboardNavigating = false
+      #expect(navigator.leadHistoryItem?.id == third.id)
+      #expect(navigator.scrollTarget == nil)
+
+      navigator.addToSelection(item: second, shouldScroll: false)
+      #expect(navigator.selection.count == 2)
+      #expect(navigator.scrollTarget == nil)
+
+      navigator.extendSelection(from: first, to: third, isRange: true, shouldScroll: false)
+      #expect(navigator.selection.count == 3)
+      #expect(navigator.scrollTarget == nil)
+
+      navigator.isManualMultiSelect = false
+      navigator.select(item: nil)
+    }
+
     private func assertStorageCounts(
       items: Int,
       contents: Int,

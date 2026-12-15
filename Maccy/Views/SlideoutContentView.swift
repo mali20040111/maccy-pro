@@ -5,21 +5,24 @@ struct SlideoutContentView: View {
   @Environment(AppState.self) var appState
   @Default(.openPreviewAutomatically) private var automatic
   @Default(.previewDelay) private var delay
-  @State private var readyID: UUID?
+  @State private var delayedItem: HistoryItemDecorator?
+
+  private var activeItem: HistoryItemDecorator? {
+    guard let lead = appState.navigator.leadHistoryItem else { return nil }
+    if !automatic || delay <= 0 || delayedItem?.id == lead.id {
+      return lead
+    }
+    if let delayedItem,
+       appState.history.items.contains(where: { $0.id == delayedItem.id }) {
+      return delayedItem
+    }
+    return lead
+  }
 
   var body: some View {
     VStack(spacing: 0) {
-      if let item = appState.navigator.leadHistoryItem {
-        if !automatic || delay <= 0 || readyID == item.id {
-          PreviewItemView(item: item)
-        } else {
-          Color.clear
-            .task(id: item.id) {
-              try? await Task.sleep(for: .milliseconds(delay))
-              guard !Task.isCancelled else { return }
-              readyID = item.id
-            }
-        }
+      if let item = activeItem {
+        PreviewItemView(item: item)
       } else if let pasteStack = appState.history.pasteStack,
                 appState.navigator.pasteStackSelected {
         VStack(spacing: 0) {
@@ -44,5 +47,22 @@ struct SlideoutContentView: View {
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .task(id: appState.navigator.leadHistoryItem?.id) {
+      guard let lead = appState.navigator.leadHistoryItem else {
+        delayedItem = nil
+        return
+      }
+      guard automatic && delay > 0 else {
+        delayedItem = lead
+        return
+      }
+      if delayedItem == nil {
+        delayedItem = lead
+        return
+      }
+      try? await Task.sleep(for: .milliseconds(delay))
+      guard !Task.isCancelled else { return }
+      delayedItem = lead
+    }
   }
 }

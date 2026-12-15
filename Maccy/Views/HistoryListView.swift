@@ -104,7 +104,7 @@ struct HistoryListView: View {
               guard !Task.isCancelled else { return }
 
               if let selection = appState.navigator.scrollTarget {
-                proxy.scrollTo(selection, anchor: .center)
+                proxy.scrollTo(selection)
                 appState.navigator.scrollTarget = nil
               }
             }
@@ -117,6 +117,7 @@ struct HistoryListView: View {
       if scenePhase == .active {
         searchFocused = true
         appState.navigator.isKeyboardNavigating = true
+        appState.navigator.hoverSelectionWhileKeyboardNavigating = nil
 
         let currentLead = appState.navigator.leadHistoryItem
         let leadStillVisible = currentLead.map { lead in
@@ -133,6 +134,7 @@ struct HistoryListView: View {
       } else {
         modifierFlags.flags = []
         appState.navigator.isKeyboardNavigating = true
+        appState.navigator.hoverSelectionWhileKeyboardNavigating = nil
       }
     }
   }

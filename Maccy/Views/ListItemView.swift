@@ -111,25 +111,34 @@ struct ListItemView<Title: View, ID: Hashable>: View {
       Spacer(minLength: 4)
 
       HStack(spacing: 6) {
-        if let onDelete, (isHoveringRow || isSelected) {
-          Button {
-            onDelete()
-          } label: {
-            Image(systemName: "trash")
-              .font(.system(size: 11, weight: .medium))
-              .foregroundStyle(isHoveringDelete ? Color.red : Color.secondary.opacity(0.75))
-              .frame(width: 20, height: 20)
-              .background(
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                  .fill(isHoveringDelete ? Color.red.opacity(0.14) : Color.clear)
-              )
-          }
-          .buttonStyle(.plain)
-          .excludeFromWindowMovableByBackground()
-          .onHover { hovering in
-            isHoveringDelete = hovering
-          }
-          .help("Delete item (⌃X)")
+        if let onDelete {
+          Color.clear
+            .frame(width: 20, height: 20)
+            .overlay {
+              if isHoveringRow || isSelected {
+                Button {
+                  onDelete()
+                } label: {
+                  Image(systemName: "trash")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(isHoveringDelete ? Color.red : Color.secondary.opacity(0.75))
+                    .frame(width: 20, height: 20)
+                    .background(
+                      RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isHoveringDelete ? Color.red.opacity(0.14) : Color.clear)
+                    )
+                }
+                .buttonStyle(.plain)
+                .excludeFromWindowMovableByBackground()
+                .onHover { hovering in
+                  isHoveringDelete = hovering
+                }
+                .onDisappear {
+                  isHoveringDelete = false
+                }
+                .help("Delete item (⌃X)")
+              }
+            }
         }
 
         if isPinned {
@@ -177,11 +186,14 @@ struct ListItemView<Title: View, ID: Hashable>: View {
     .onHover { hovering in
       isHoveringRow = hovering
     }
+    .onDisappear {
+      isHoveringRow = false
+      isHoveringDelete = false
+    }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(Text(accessibilityLabel))
     .accessibilityAddTraits(isSelected ? .isSelected : [])
     .accessibilityValue(Text(displaySelectionIndex ?? ""))
-    .hoverSelectionId(selectionId)
     .help(help ?? "")
   }
 }

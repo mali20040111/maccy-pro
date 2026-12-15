@@ -24,19 +24,61 @@ struct HistoryItemView: View {
 
   @Default(.showHexColorSwatch) private var showHexColorSwatch
   @Environment(AppState.self) private var appState
+  @State private var lastClickTime: TimeInterval?
 
   private var colorSwatchImage: NSImage? {
     showHexColorSwatch ? item.colorSwatchImage : nil
   }
 
-  private func performSelect() {
-    if NSEvent.modifierFlags.contains(.command) && appState.multiSelectionEnabled {
-      appState.navigator.addToSelection(item: item)
+  private func performActivate() {
+    let flags = NSEvent.ModifierFlags.currentModifierFlags
+    Task {
+      appState.history.select(item, flags: flags)
+    }
+  }
+
+  private func handleTap() {
+    let modifiers = NSEvent.modifierFlags
+      .intersection(.deviceIndependentFlagsMask)
+      .subtracting([.capsLock, .numericPad, .function])
+
+    if modifiers.contains(.command) && !modifiers.contains(.shift) && appState.multiSelectionEnabled {
+      lastClickTime = nil
+      appState.navigator.addToSelection(item: item, shouldScroll: false)
+      return
+    }
+
+    if modifiers == .shift,
+       appState.multiSelectionEnabled,
+       let lead = appState.navigator.leadHistoryItem {
+      lastClickTime = nil
+      appState.navigator.extendSelection(from: lead, to: item, isRange: true, shouldScroll: false)
+      return
+    }
+
+    let now = ProcessInfo.processInfo.systemUptime
+    let eventClickCount: Int
+    if let event = NSApp.currentEvent,
+       event.type == .leftMouseUp || event.type == .leftMouseDown {
+      eventClickCount = event.clickCount
     } else {
-      let flags = NSEvent.ModifierFlags.currentModifierFlags
-      Task {
-        appState.history.select(item, flags: flags)
-      }
+      eventClickCount = 1
+    }
+
+    let wasAlreadyLead = appState.navigator.leadHistoryItem?.id == item.id
+    let withinDoubleClickWindow = wasAlreadyLead && (lastClickTime.map {
+      now - $0 <= NSEvent.doubleClickInterval
+    } ?? false)
+    let isDoubleClick = (wasAlreadyLead && eventClickCount >= 2) || withinDoubleClickWindow
+
+    appState.navigator.isManualMultiSelect = false
+    appState.navigator.selectWithoutScrolling(item: item)
+
+    if isDoubleClick {
+      lastClickTime = nil
+      performActivate()
+    } else {
+      lastClickTime = now
     }
   }
 
@@ -63,7 +105,9 @@ struct HistoryItemView: View {
       Text(verbatim: item.displayTitle)
     }
     .accessibilityIdentifier("copy-history-item")
-    .buttonAction(performSelect)
+    .accessibilityAddTraits(.isButton)
+    .accessibilityAction(.default, performActivate)
+    .onTapGesture(perform: handleTap)
     .historyItemContextMenu(for: item)
     .onAppear {
       item.ensureThumbnailImage()
