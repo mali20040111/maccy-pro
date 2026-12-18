@@ -34,7 +34,23 @@ class Search {
   typealias Searchable = HistoryItemDecorator
 
   private let fuse = Fuse(threshold: 0.7) // threshold found by trial-and-error
-  private let fuzzySearchLimit = 5_000
+
+  // User-edited titles need not respect the generated-title size limit.
+  // Don't walk a large Unicode suffix just to decide whether to discard it.
+  nonisolated static func fuzzySearchText(_ title: String) -> String {
+    let limit = 5_000
+    guard title.utf8.count > limit,
+          let end = title.index(title.startIndex, offsetBy: limit, limitedBy: title.endIndex),
+          end != title.endIndex else { return title }
+    return String(title[..<end])
+  }
+
+  // Fuse 1.x stores a Bitap pattern in a single Int. For a longer pasted
+  // query, search the entire phrase literally; truncating could match a row
+  // whose suffix differs. Count graphemes, as Fuse does, not UTF-8 bytes.
+  private func supportsFuzzyMatch(_ query: String) -> Bool {
+    query.prefix(Int.bitWidth + 1).count <= Int.bitWidth
+  }
 
   func search(string: String, within: [Searchable]) -> [SearchResult] {
     guard !string.isEmpty else {
@@ -47,7 +63,9 @@ class Search {
     case .regexp:
       return simpleSearch(string: string, within: within, options: .regularExpression)
     case .fuzzy:
-      return fuzzySearch(string: string, within: within)
+      return supportsFuzzyMatch(string)
+        ? fuzzySearch(string: string, within: within)
+        : simpleSearch(string: string, within: within, options: .caseInsensitive)
     default:
       return simpleSearch(string: string, within: within, options: .caseInsensitive)
     }
@@ -69,7 +87,6 @@ class Search {
     let titles = within.map(\.title)
     var rawMatches = [(score: Double, ranges: [CountableClosedRange<Int>])?](repeating: nil, count: count)
     nonisolated(unsafe) let fuse = self.fuse
-    let limit = self.fuzzySearchLimit
 
     rawMatches.withUnsafeMutableBufferPointer { buffer in
       guard let base = buffer.baseAddress else { return }
@@ -77,14 +94,7 @@ class Search {
       DispatchQueue.concurrentPerform(iterations: count) { index in
         let title = titles[index]
         guard !title.isEmpty else { return }
-        let searchable: String
-        if title.count > limit {
-          let stopIndex = title.index(title.startIndex, offsetBy: limit)
-          searchable = String(title[...stopIndex])
-        } else {
-          searchable = title
-        }
-        outPtr[index] = fuse.search(pattern, in: searchable)
+        outPtr[index] = fuse.search(pattern, in: Self.fuzzySearchText(title))
       }
     }
 
@@ -116,15 +126,7 @@ class Search {
   ) -> SearchResult? {
     guard !searchString.isEmpty else { return nil }
 
-    let searchable: String
-    if searchString.count > fuzzySearchLimit {
-      let stopIndex = searchString.index(searchString.startIndex, offsetBy: fuzzySearchLimit)
-      searchable = String(searchString[...stopIndex])
-    } else {
-      searchable = searchString
-    }
-
-    guard let fuzzyResult = fuse.search(pattern, in: searchable) else {
+    guard let fuzzyResult = fuse.search(pattern, in: Self.fuzzySearchText(searchString)) else {
       return nil
     }
 
@@ -173,7 +175,7 @@ class Search {
     }
 
     results = simpleSearch(string: string, within: within, options: .regularExpression)
-    guard results.isEmpty else {
+    guard results.isEmpty, supportsFuzzyMatch(string) else {
       return results
     }
 

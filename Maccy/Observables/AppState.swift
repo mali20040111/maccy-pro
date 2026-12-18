@@ -26,6 +26,7 @@ class AppState: Sendable {
   var isEditingItem: Bool { editingItem != nil }
   var isContextMenuOpen: Bool = false
   var pendingClearConfirmation: ClearConfirmationMode?
+  var failedClearHistory: ClearConfirmationMode?
   var suppressPopupAutoClose: Bool {
     navigator.isDragAndDropInProgress || isEditingItem || isContextMenuOpen
   }
@@ -121,6 +122,7 @@ class AppState: Sendable {
 
   @MainActor
   func requestClearHistory(includePinned: Bool) {
+    failedClearHistory = nil
     if Defaults[.suppressClearAlert] {
       performClearHistory(includePinned: includePinned)
       return
@@ -141,11 +143,12 @@ class AppState: Sendable {
   }
 
   @MainActor
-  private func performClearHistory(includePinned: Bool) {
-    if includePinned {
-      history.clearAll()
-    } else {
-      history.clear()
+  func performClearHistory(includePinned: Bool) {
+    failedClearHistory = nil
+    do {
+      try history.clear(includePinned: includePinned)
+    } catch {
+      failedClearHistory = includePinned ? .all : .unpinned
     }
   }
 

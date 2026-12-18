@@ -102,3 +102,14 @@
 "Language:" = "Language:";
 "System Default" = "System Default";
 "Restart Maccy" = "Restart Maccy";
+"Could not clear clipboard history" = "Could not clear clipboard history";
+"Try Again" = "Try Again";
+"Dismiss" = "Dismiss";
+"Copied to Clipboard" = "Copied to Clipboard";
+"Show Clipboard Content in Notifications" = "Show Clipboard Content in Notifications";
+"Only show copied content in system notifications when you enable this setting." = "Only show copied content in system notifications when you enable this setting.";
+"Unable to open the image in a preview app." = "Unable to open the image in a preview app.";
+"This preview does not show the full text." = "This preview does not show the full text.";
+"Copy Full Item" = "Copy Full Item";
+"%lld chars" = "%lld chars";
+"%lld chars shown" = "%lld chars shown";

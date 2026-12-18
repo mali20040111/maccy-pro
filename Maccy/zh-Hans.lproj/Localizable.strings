@@ -109,3 +109,14 @@
 "Language:" = "语言：";
 "System Default" = "跟随系统";
 "Restart Maccy" = "重启 Maccy";
+"Could not clear clipboard history" = "无法清空剪贴板历史记录";
+"Try Again" = "重试";
+"Dismiss" = "关闭";
+"Copied to Clipboard" = "已复制到剪贴板";
+"Show Clipboard Content in Notifications" = "在系统通知中显示剪贴板内容";
+"Only show copied content in system notifications when you enable this setting." = "仅在启用此设置时，才在系统通知中显示复制的内容。";
+"Unable to open the image in a preview app." = "无法在预览应用中打开图片。";
+"This preview does not show the full text." = "当前预览未显示完整文本。";
+"Copy Full Item" = "复制完整内容";
+"%lld chars" = "%lld 个字符";
+"%lld chars shown" = "已显示 %lld 个字符";

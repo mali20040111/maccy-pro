@@ -190,7 +190,9 @@ struct ItemEditorView: View {
        let data = editableContent.text.data(using: .utf8) {
       let historyItem = item.item
       let stringType = NSPasteboard.PasteboardType.string.rawValue
+      let removed = historyItem.contents.filter { $0.type != stringType }
       historyItem.contents.removeAll { $0.type != stringType }
+      removed.forEach(Storage.shared.context.delete)
 
       if let index = historyItem.contents.firstIndex(where: {
         $0.type == stringType

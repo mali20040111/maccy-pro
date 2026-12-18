@@ -136,7 +136,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private var filteredUnpinnedItems: [HistoryItemDecorator] = []
 
   @ObservationIgnored
-  private var sessionLog: [Int: HistoryItem] = [:]
+  private var sessionLog = ChangeCountIndex<HistoryItem>()
 
 #if DEBUG
   static let isRunningUnitTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
@@ -217,7 +217,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     try? Storage.shared.context.save()
 
     filteredUnpinnedItems.removeAll { excessIDs.contains($0.id) }
-    sessionLog.removeValues { excessItems.contains($0.persistentModelID) }
+    sessionLog.remove { excessItems.contains($0.persistentModelID) }
     updateUnpinnedShortcuts()
     if let lead = AppState.shared.navigator.leadHistoryItem, excessIDs.contains(lead.id) {
       AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
@@ -226,7 +226,6 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func insertIntoStorage(_ item: HistoryItem) throws {
-    logger.info("Inserting item with id '\(item.title)'")
     Storage.shared.context.insert(item)
     Storage.shared.context.processPendingChanges()
     try? Storage.shared.context.save()
@@ -234,7 +233,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @discardableResult
   @MainActor
-  func add(_ item: HistoryItem) -> HistoryItemDecorator {
+  func add(_ item: HistoryItem, changeCount: Int = Clipboard.shared.changeCount) -> HistoryItemDecorator {
     if #available(macOS 15.0, *) {
       try? History.shared.insertIntoStorage(item)
     } else {
@@ -244,7 +243,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     var replacedPinnedItem: HistoryItemDecorator?
     if let existingHistoryItem = findSimilarItem(item) {
-      if isModified(item) == nil {
+      if isModified(item) == nil, item.fileURLContents.isEmpty {
         transferContents(from: existingHistoryItem, to: item)
       }
       item.firstCopiedAt = existingHistoryItem.firstCopiedAt
@@ -254,7 +253,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       if !item.fromMaccy {
         item.application = existingHistoryItem.application
       }
-      logger.info("Removing duplicate item '\(item.title)'")
+      sessionLog.replace(existingHistoryItem, with: item)
       if let existingDecorator = firstStoredItem(where: { $0.item == existingHistoryItem }) {
         cleanup(existingDecorator)
         allUnpinnedItems.removeAll { $0 == existingDecorator }
@@ -273,7 +272,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     // if a duplicate was found as then the size already stayed the same.
     limitHistorySize(to: item.pin == nil ? Defaults[.size] - 1 : Defaults[.size])
 
-    sessionLog[Clipboard.shared.changeCount] = item
+    sessionLog.record(item, for: changeCount)
 
     let itemDecorator: HistoryItemDecorator
     if let pin = item.pin {
@@ -340,13 +339,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   @MainActor
   func paste(_ item: HistoryItemDecorator?, removeFormatting: Bool = false) {
     guard let item else { return }
-    cancelSequentialPaste()
-    AppState.shared.popup.close()
-    Clipboard.shared.copy(item.item, removeFormatting: removeFormatting)
-    Clipboard.shared.paste()
-    Task {
-      searchQuery = ""
-    }
+    beginAutomaticPaste([item], removeFormatting: removeFormatting)
   }
 
   @MainActor
@@ -385,32 +378,52 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   func pasteAllSequentially(items selectedItems: [HistoryItemDecorator]) {
-    guard !selectedItems.isEmpty else { return }
-    pasteStack = nil
-    AppState.shared.popup.close()
+    beginAutomaticPaste(selectedItems, removeFormatting: Defaults[.removeFormattingByDefault])
+  }
 
+  @MainActor
+  private func beginAutomaticPaste(_ items: [HistoryItemDecorator], removeFormatting: Bool) {
+    guard let first = items.first else { return }
     cancelSequentialPaste()
-    sequentialPasteTask = Task { @MainActor in
-      guard !Task.isCancelled else { return }
-      searchQuery = ""
-      guard Accessibility.isAllowed else {
-        if let first = selectedItems.first {
-          Clipboard.shared.copy(first.item, removeFormatting: Defaults[.removeFormattingByDefault])
-        }
-        Accessibility.openSettings()
-        return
-      }
+    pasteStack = nil
+    let panel = AppState.shared.appDelegate?.panel
+    // Intents may select an item without ever presenting a picker. Never reuse
+    // a previous session's focus, and never substitute a new target after close.
+    let destination = panel?.isPresented == true ? panel?.pasteDestination : PasteDestination.capture()
+    let clipboard = Clipboard.shared
+    let initialGeneration = clipboard.pasteboard.changeCount
+    AppState.shared.popup.close()
+    searchQuery = ""
 
-      for (index, decorator) in selectedItems.enumerated() {
-        guard !Task.isCancelled else { return }
-        Clipboard.shared.copy(decorator.item, removeFormatting: Defaults[.removeFormattingByDefault])
-        Clipboard.shared.paste(activatePreviousApp: index == 0)
-        if index < selectedItems.count - 1 {
-          // Allow target app (including Electron/WeChat) time to ingest each item before copying next.
-          let delayMs = decorator.hasImage ? 450 : 320
-          try? await Task.sleep(for: .milliseconds(delayMs))
-        }
-      }
+    guard Accessibility.isAllowed else {
+      clipboard.copy(first.item, removeFormatting: removeFormatting, synchronizeFocus: false)
+      Accessibility.openSettings()
+      return
+    }
+
+    guard let destination else {
+      // Leave the first item on the pasteboard for manual paste instead of blindly sending ⌘V.
+      clipboard.copy(first.item, removeFormatting: removeFormatting, synchronizeFocus: false)
+      return
+    }
+
+    sequentialPasteTask = Task { @MainActor in
+      let fence = PasteFocusFence(destination)
+      defer { fence.stop() }
+      await AutomaticPaste.run(
+        items: items,
+        initialGeneration: initialGeneration,
+        currentGeneration: { clipboard.pasteboard.changeCount },
+        isTargetCurrent: { !fence.invalidated && destination.isCurrent },
+        isTargetFrontmost: { !fence.invalidated && destination.isFrontmost },
+        activateTarget: { destination.restoreFocusIfNeeded() },
+        copy: { item in
+          clipboard.copy(item.item, removeFormatting: removeFormatting, synchronizeFocus: false)
+          return clipboard.changeCount
+        },
+        send: { clipboard.sendPaste(to: destination) },
+        ingestionDelay: { $0.hasImage ? 450 : 320 }
+      )
     }
   }
 
@@ -425,58 +438,56 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   @MainActor
-  func clear() {
+  func clear(
+    includePinned: Bool = false,
+    saveDeletions: (ModelContext) throws -> Void = { try $0.save() }
+  ) throws {
+    // Commit prior pending edits first, then perform deletion on mainContext with rollback on failure
+    // so mainContext never holds stale cross-context invalidated models and memory stays in sync with SQLite.
+    let context = Storage.shared.context
+    if context.hasChanges {
+      try context.save()
+    }
+
+    do {
+      let items = try context.fetch(includePinned
+        ? FetchDescriptor<HistoryItem>()
+        : FetchDescriptor<HistoryItem>(predicate: #Predicate { $0.pin == nil }))
+      let orphans = try context.fetch(
+        FetchDescriptor<HistoryItemContent>(predicate: #Predicate { $0.item == nil })
+      )
+      orphans.forEach(context.delete)
+      items.forEach(deleteFromStorage)
+      context.processPendingChanges()
+      try saveDeletions(context)
+    } catch {
+      context.rollback()
+      logger.error("Could not clear clipboard history")
+      throw error
+    }
+
     allUnpinnedItems.forEach(cleanup)
     allUnpinnedItems.removeAll()
     numberedItems.removeAll()
     filteredUnpinnedItems.removeAll()
-    sessionLog.removeValues { $0.pin == nil }
-
-    try? Storage.shared.context.transaction {
-      try? Storage.shared.context.delete(
-        model: HistoryItem.self,
-        where: #Predicate { $0.pin == nil }
-      )
-      try? Storage.shared.context.delete(
-        model: HistoryItemContent.self,
-        where: #Predicate { $0.item?.pin == nil }
-      )
+    if includePinned {
+      allPinnedItems.forEach(cleanup)
+      filteredPinnedItems.removeAll()
+      pinManager.removeAll()
+      sessionLog.removeAll()
+    } else {
+      let kept = Set(allPinnedItems.map { ObjectIdentifier($0.item) })
+      sessionLog.remove { !kept.contains(ObjectIdentifier($0)) }
     }
-    Storage.shared.context.processPendingChanges()
-    try? Storage.shared.context.save()
-
+    Task {
+      await ExternalPreviewFiles.shared.removeAll()
+    }
     finishClearingHistory()
   }
 
   @MainActor
-  func clearAll() {
-    allPinnedItems.forEach(cleanup)
-    allUnpinnedItems.forEach(cleanup)
-    allUnpinnedItems.removeAll()
-    numberedItems.removeAll()
-    filteredPinnedItems.removeAll()
-    filteredUnpinnedItems.removeAll()
-    pinManager.removeAll()
-    sessionLog.removeAll()
-
-    do {
-      let context = Storage.shared.context
-      try context.transaction {
-        // Bulk deletion cannot remove children with live inverse relationships.
-        try context.delete(
-          model: HistoryItemContent.self,
-          where: #Predicate { $0.item == nil }
-        )
-        try context.delete(model: HistoryItem.self)
-        try context.delete(model: HistoryItemContent.self)
-      }
-    } catch {
-      logger.error("Failed to clear storage: \(String(reflecting: error))")
-    }
-    Storage.shared.context.processPendingChanges()
-    try? Storage.shared.context.save()
-
-    finishClearingHistory()
+  func clearAll() throws {
+    try clear(includePinned: true)
   }
 
   private func cancelSequentialPaste() {
@@ -520,7 +531,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     allUnpinnedItems.removeAll { $0 == item }
     filteredPinnedItems.removeAll { $0 == item }
     filteredUnpinnedItems.removeAll { $0 == item }
-    sessionLog.removeValues { $0 == item.item }
+    sessionLog.remove { $0 == item.item }
 
     updateUnpinnedShortcuts()
   }
@@ -557,31 +568,22 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func performSelectionAction(for item: HistoryItemDecorator, flags modifierFlags: NSEvent.ModifierFlags) -> Bool {
-    if modifierFlags.isEmpty {
-      cancelSequentialPaste()
-      AppState.shared.popup.close()
-      Clipboard.shared.copy(item.item, removeFormatting: Defaults[.removeFormattingByDefault])
-      if Defaults[.pasteByDefault] {
-        Clipboard.shared.paste()
-      }
-      return true
-    }
+    let action: HistoryItemAction = modifierFlags.isEmpty
+      ? (Defaults[.pasteByDefault] ? .paste : .copy)
+      : HistoryItemAction(modifierFlags)
 
-    switch HistoryItemAction(modifierFlags) {
+    switch action {
     case .copy:
       cancelSequentialPaste()
       AppState.shared.popup.close()
-      Clipboard.shared.copy(item.item)
-    case .paste:
-      cancelSequentialPaste()
-      AppState.shared.popup.close()
-      Clipboard.shared.copy(item.item)
-      Clipboard.shared.paste()
-    case .pasteWithoutFormatting:
-      cancelSequentialPaste()
-      AppState.shared.popup.close()
-      Clipboard.shared.copy(item.item, removeFormatting: true)
-      Clipboard.shared.paste()
+      Clipboard.shared.copy(
+        item.item,
+        removeFormatting: modifierFlags.isEmpty && Defaults[.removeFormattingByDefault]
+      )
+    case .paste, .pasteWithoutFormatting:
+      let removeFormatting = action == .pasteWithoutFormatting
+        || (modifierFlags.isEmpty && Defaults[.removeFormattingByDefault])
+      beginAutomaticPaste([item], removeFormatting: removeFormatting)
     case .unknown:
       return false
     }
@@ -617,13 +619,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return
     }
 
-    guard let pasted = stack.items.first else {
+    guard !stack.items.isEmpty else {
       pasteStack = nil
       logger.info("PasteStack is empty")
       return
     }
 
-    logger.info("PasteStack pasted \(pasted.item.title)")
+    logger.debug("Advanced paste queue")
 
     stack.items.removeFirst()
 
@@ -633,7 +635,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       return
     }
 
-    logger.info("Copying \(item.item.title) from PasteStack. \(stack.items.count) items remaining in stack.")
+    logger.debug("Paste queue has \(stack.items.count) items remaining")
 
     Task {
       // Wait briefly so the target app finishes reading the just-pasted item before loading the next.
@@ -732,7 +734,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   }
 
   private func isModified(_ item: HistoryItem) -> HistoryItem? {
-    item.modified.flatMap { sessionLog[$0] }
+    item.modified.flatMap { sessionLog.item(for: $0) }
   }
 
   private func updateSearchResults() {
@@ -833,5 +835,48 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     for (index, item) in numberedItems.enumerated() {
       item.shortcuts = KeyShortcut.create(character: String(index + 1))
     }
+  }
+}
+
+/// Bounded map from recent pasteboard changeCount generations to HistoryItems for .modified tracking.
+struct ChangeCountIndex<Item: AnyObject> {
+  private let capacity: Int
+  private var records: [Int: Item] = [:]
+  private var age: [Int] = []
+
+  init(capacity: Int = 512) {
+    precondition(capacity > 0)
+    self.capacity = capacity
+  }
+
+  var count: Int { records.count }
+
+  func item(for generation: Int) -> Item? { records[generation] }
+
+  mutating func record(_ item: Item, for generation: Int) {
+    if records.updateValue(item, forKey: generation) != nil {
+      age.removeAll { $0 == generation }
+    }
+    age.append(generation)
+    if age.count > capacity {
+      records.removeValue(forKey: age.removeFirst())
+    }
+  }
+
+  mutating func replace(_ old: Item, with new: Item) {
+    let aliases = records.keys.filter { records[$0] === old }
+    for generation in aliases {
+      records[generation] = new
+    }
+  }
+
+  mutating func remove(where isRemoved: (Item) -> Bool) {
+    records.removeValues(where: isRemoved)
+    age.removeAll { records[$0] == nil }
+  }
+
+  mutating func removeAll() {
+    records.removeAll()
+    age.removeAll()
   }
 }

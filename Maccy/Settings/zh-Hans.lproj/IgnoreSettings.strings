@@ -7,3 +7,13 @@
 "IgnoredPasteboardTypesReset" = "重置";
 "RegexpTab" = "正则表达式";
 "IgnoredRegexpsDescription" = "忽略与以下正则表达式匹配的内容。";
+"Add Rule" = "添加规则";
+"Remove Rule" = "删除规则";
+"Edit Rule" = "编辑规则";
+"Save Rule" = "保存规则";
+"This rule already exists." = "这条规则已存在。";
+"Invalid regular expression." = "正则表达式无效。";
+"This rule no longer exists." = "这条规则已被删除。";
+"Add Application" = "添加应用";
+"Remove Application" = "删除应用";
+"Cancel" = "取消";

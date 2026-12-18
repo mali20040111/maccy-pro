@@ -8,7 +8,8 @@ class Clipboard {
   static let shared = Clipboard()
   private let pasteLogger = Logger(subsystem: "org.p0deje.Maccy", category: "paste")
 
-  typealias OnNewCopyHook = (HistoryItem) -> Void
+  typealias OnNewCopyHook = (HistoryItem, Int) -> Void
+  private let ingestion = ClipboardIngestion()
 
   private var onNewCopyHooks: [OnNewCopyHook] = []
   var changeCount: Int
@@ -49,22 +50,32 @@ class Clipboard {
     changeCount = pasteboard.changeCount
   }
 
-  func onNewCopy(_ hook: @escaping OnNewCopyHook) {
+  func onNewCopy(_ hook: @escaping (HistoryItem) -> Void) {
+    onNewCopyHooks.append { item, _ in hook(item) }
+  }
+
+  func onNewCopyWithGeneration(_ hook: @escaping OnNewCopyHook) {
     onNewCopyHooks.append(hook)
   }
 
+  @MainActor
   func clearHooks() {
+    ingestion.discardPending()
     onNewCopyHooks = []
   }
 
   func start() {
-    timer = Timer.scheduledTimer(
-      timeInterval: Defaults[.clipboardCheckInterval],
+    timer?.invalidate()
+    let interval = Defaults[.clipboardCheckInterval]
+    let scheduled = Timer.scheduledTimer(
+      timeInterval: interval,
       target: self,
       selector: #selector(checkForChangesInPasteboard),
       userInfo: nil,
       repeats: true
     )
+    scheduled.tolerance = min(0.1, interval * 0.2)
+    timer = scheduled
   }
 
   func restart() {
@@ -88,7 +99,7 @@ class Clipboard {
   }
 
   @MainActor
-  func copy(_ item: HistoryItem?, removeFormatting: Bool = false) {
+  func copy(_ item: HistoryItem?, removeFormatting: Bool = false, synchronizeFocus: Bool = true) {
     guard let item else { return }
 
     pasteboard.clearContents()
@@ -116,18 +127,19 @@ class Clipboard {
     // Use writeObjects for file URLs so that multiple files that are copied actually work.
     // Only do this for file URLs because it causes an issue with some other data types (like formatted text)
     // where the item is pasted more than once.
-    let fileURLItems: [NSPasteboardItem] = contents.compactMap { item in
-      guard item.type == NSPasteboard.PasteboardType.fileURL.rawValue else { return nil }
-      guard let value = item.value else { return nil }
+    let fileURLItems: [NSPasteboardItem] = item.fileURLContents.compactMap { content in
+      guard let value = content.value else { return nil }
       let pasteItem = NSPasteboardItem()
-      pasteItem.setData(value, forType: NSPasteboard.PasteboardType(item.type))
+      pasteItem.setData(value, forType: .fileURL)
       return pasteItem
     }
     pasteboard.writeObjects(fileURLItems)
 
     pasteboard.setString("", forType: .fromMaccy)
     pasteboard.setString(item.application ?? "", forType: .source)
-    sync()
+    if synchronizeFocus {
+      sync()
+    }
 
     // Record changeCount immediately so Maccy's own copy never triggers a duplicate
     // pasteboard ingestion (which can scramble image order when macOS re-encodes TIFF/PNG).
@@ -139,71 +151,59 @@ class Clipboard {
     }
   }
 
-  // Based on https://github.com/Clipy/Clipy/blob/develop/Clipy/Sources/Services/PasteService.swift.
-  func paste(activatePreviousApp: Bool = true) {
-    let trusted = Accessibility.isAllowed
-    pasteLogger.notice("paste() called, AXIsProcessTrusted=\(trusted, privacy: .public)")
-    guard trusted else {
-      Accessibility.openSettings()
+  /// Posts Cmd+V only after verifying Accessibility permission and that the captured
+  /// destination application is currently frontmost.
+  @MainActor
+  func sendPaste(to destination: PasteDestination) {
+    guard Accessibility.isAllowed, destination.isCurrent else {
+      pasteLogger.notice("Skipping paste: AX or target verification failed")
       return
     }
 
-    if activatePreviousApp {
-      // Restore focus explicitly to the previous frontmost app (critical for Electron/Chromium apps
-      // after closing a nonactivatingPanel).
-      if let previousApp = AppState.shared.appDelegate?.panel.previousApplication,
-         !previousApp.isTerminated,
-         previousApp.bundleIdentifier != Bundle.main.bundleIdentifier {
-        pasteLogger.notice("Activating previous app: \(previousApp.localizedName ?? "unknown", privacy: .public)")
-        previousApp.activate()
-      } else if NSApp.isActive {
-        NSApp.hide(nil)
-      }
+    let vCode: CGKeyCode
+    if KeyboardLayout.current.commandSwitchesToQWERTY {
+      vCode = CGKeyCode(kVK_ANSI_V)
+    } else {
+      vCode = Sauce.shared.keyCode(for: KeyChord.pasteKey)
     }
+    let cmdCode = CGKeyCode(kVK_Command)
+    let cmdFlag: CGEventFlags = .maskCommand
 
-    // Wait 120ms so panel dismissal, focus return to Electron/native app, and image pasteboard write settle.
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-      let vCode: CGKeyCode
-      if KeyboardLayout.current.commandSwitchesToQWERTY {
-        vCode = CGKeyCode(kVK_ANSI_V)
-      } else {
-        vCode = Sauce.shared.keyCode(for: KeyChord.pasteKey)
-      }
-      let cmdCode = CGKeyCode(kVK_Command)
-      let cmdFlag: CGEventFlags = .maskCommand
+    pasteLogger.notice("Posting Cmd+V (vCode=\(vCode, privacy: .public)) to verified target")
 
-      self.pasteLogger.notice("Posting Cmd+V (vCode=\(vCode, privacy: .public)) via hidSystemState")
+    let source = CGEventSource(stateID: .hidSystemState)
+    let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: cmdCode, keyDown: true)
+    let keyVDown = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: true)
+    let keyVUp = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: false)
+    let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: cmdCode, keyDown: false)
 
-      let source = CGEventSource(stateID: .hidSystemState)
-      let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: cmdCode, keyDown: true)
-      let keyVDown = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: true)
-      let keyVUp = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: false)
-      let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: cmdCode, keyDown: false)
+    cmdDown?.flags = cmdFlag
+    keyVDown?.flags = cmdFlag
+    keyVUp?.flags = cmdFlag
+    cmdUp?.flags = []
 
-      cmdDown?.flags = cmdFlag
-      keyVDown?.flags = cmdFlag
-      keyVUp?.flags = cmdFlag
-      cmdUp?.flags = []
-
-      cmdDown?.post(tap: .cghidEventTap)
-      keyVDown?.post(tap: .cghidEventTap)
-      keyVUp?.post(tap: .cghidEventTap)
-      cmdUp?.post(tap: .cghidEventTap)
-    }
+    cmdDown?.post(tap: .cghidEventTap)
+    keyVDown?.post(tap: .cghidEventTap)
+    keyVUp?.post(tap: .cghidEventTap)
+    cmdUp?.post(tap: .cghidEventTap)
   }
 
+  @MainActor
   func clear() {
+    ingestion.discardPending()
+    changeCount = pasteboard.changeCount
     guard Defaults[.clearSystemClipboard] else {
       return
     }
 
     pasteboard.clearContents()
+    changeCount = pasteboard.changeCount
   }
 
   @objc
   @MainActor
   func checkForChangesInPasteboard() { // swiftlint:disable:this cyclomatic_complexity
-    guard pasteboard.changeCount != changeCount else {
+    guard pasteboard.changeCount != changeCount, ingestion.canPoll else {
       return
     }
 
@@ -231,7 +231,8 @@ class Clipboard {
       return
     }
 
-    if let sourceAppBundle = sourceApp?.bundleIdentifier, shouldIgnore(sourceAppBundle) {
+    let application = sourceApp?.bundleIdentifier
+    if let application, shouldIgnore(application) {
       return
     }
 
@@ -239,8 +240,10 @@ class Clipboard {
     // so it's better to merge all data into a single record.
     // - https://github.com/p0deje/Maccy/issues/78
     // - https://github.com/p0deje/Maccy/issues/472
-    var contents = [HistoryItemContent]()
-    pasteboard.pasteboardItems?.forEach({ item in
+    let generation = changeCount
+    let observedAt = Date.now
+    var flavors = [ClipboardCapture.Flavor]()
+    pasteboard.pasteboardItems?.enumerated().forEach({ index, item in
       var types = Set(item.types)
       if types.contains(.string) && isEmptyString(item) && !richText(item) {
         return
@@ -267,24 +270,36 @@ class Clipboard {
       }
 
       types.forEach { type in
-        // Losslessly store single-frame TIFF screenshots (e.g. PixPin) as PNG without
-        // touching the live system pasteboard.
-        if type == .tiff,
-           enabledTypes.contains(.png),
-           let tiffData = item.data(forType: .tiff),
-           let pngData = NSImage.pngData(from: tiffData),
-           pngData.count < tiffData.count {
-          contents.append(HistoryItemContent(type: NSPasteboard.PasteboardType.png.rawValue, value: pngData))
-        } else {
-          contents.append(HistoryItemContent(type: type.rawValue, value: item.data(forType: type)))
-        }
+        flavors.append(.init(type: type.rawValue, data: item.data(forType: type), sourceIndex: index))
       }
     })
 
-    guard !contents.isEmpty else {
+    // Do not mix samples when another writer changes the pasteboard during a lazy read.
+    guard !flavors.isEmpty, pasteboard.changeCount == generation else {
       return
     }
 
+    let snapshot = ClipboardCapture(
+      flavors: flavors,
+      generation: generation,
+      application: application,
+      observedAt: observedAt,
+      allowPNG: enabledTypes.contains(.png)
+    )
+    ingestion.submit(snapshot) { [weak self] in
+      self?.insert($0)
+    }
+  }
+
+  @MainActor
+  private func insert(_ snapshot: ClipboardCapture) {
+    let contents = snapshot.flavors.map { flavor in
+      HistoryItemContent(
+        type: flavor.type,
+        value: flavor.data,
+        pasteboardIndex: flavor.type == NSPasteboard.PasteboardType.fileURL.rawValue ? flavor.sourceIndex : nil
+      )
+    }
     let historyItem = HistoryItem(contents: contents)
 
     if #unavailable(macOS 15.0) {
@@ -292,10 +307,12 @@ class Clipboard {
       try? History.shared.insertIntoStorage(historyItem)
     }
 
-    historyItem.application = sourceApp?.bundleIdentifier
+    historyItem.firstCopiedAt = snapshot.observedAt
+    historyItem.lastCopiedAt = snapshot.observedAt
+    historyItem.application = snapshot.application
     historyItem.title = historyItem.generateTitle()
 
-    onNewCopyHooks.forEach({ $0(historyItem) })
+    onNewCopyHooks.forEach({ $0(historyItem, snapshot.generation) })
   }
 
   private func shouldIgnore(_ types: Set<NSPasteboard.PasteboardType>) -> Bool {
@@ -316,6 +333,10 @@ class Clipboard {
 
   private func shouldIgnore(_ item: NSPasteboardItem) -> Bool {
     let patterns = Defaults[.ignoreRegexp]
+    if compiledIgnoreRegexCache.count > patterns.count {
+      let active = Set(patterns)
+      compiledIgnoreRegexCache = compiledIgnoreRegexCache.filter { active.contains($0.key) }
+    }
     guard !patterns.isEmpty, let string = item.string(forType: .string) else {
       return false
     }

@@ -16,7 +16,11 @@ struct Clear: AppIntent, CustomIntentMigratedAppIntent {
       try await requestConfirmation()
     }
 
-    await AppState.shared.history.clear()
+    do {
+      try await AppState.shared.history.clear()
+    } catch {
+      throw AppIntentError.clearHistoryFailed
+    }
     return .result()
   }
 }

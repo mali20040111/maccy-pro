@@ -30,3 +30,14 @@
 "history_item_image_accessibility_label_no_app" = "影像，%d×%d";
 "history_item_image_accessibility_generic" = "影像";
 "toolbar_remove_paste_stack_action" = "停止貼上堆疊";
+"Could not clear clipboard history" = "無法清除剪貼簿歷史記錄";
+"Try Again" = "重試";
+"Dismiss" = "關閉";
+"Copied to Clipboard" = "已拷貝到剪貼簿";
+"Show Clipboard Content in Notifications" = "在系統通知中顯示剪貼簿內容";
+"Only show copied content in system notifications when you enable this setting." = "僅在啟用此設定時，才在系統通知中顯示拷貝的內容。";
+"Unable to open the image in a preview app." = "無法在預覽應用程式中開啟影像。";
+"This preview does not show the full text." = "目前預覽未顯示完整文字。";
+"Copy Full Item" = "拷貝完整內容";
+"%lld chars" = "%lld 個字元";
+"%lld chars shown" = "已顯示 %lld 個字元";

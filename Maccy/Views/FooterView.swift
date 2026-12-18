@@ -225,7 +225,20 @@ struct FooterView: View {
       Spacer()
 
       // Right action hints or non-blocking inline clear confirmation
-      if let clearMode = appState.pendingClearConfirmation {
+      if let failedMode = appState.failedClearHistory {
+        HStack(spacing: 6) {
+          Text("Could not clear clipboard history")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.red)
+            .accessibilityIdentifier("history-clear-error")
+          FooterActionButton(title: "Try Again", keys: []) {
+            appState.performClearHistory(includePinned: failedMode == .all)
+          }
+          FooterActionButton(title: "Dismiss", keys: []) {
+            appState.failedClearHistory = nil
+          }
+        }
+      } else if let clearMode = appState.pendingClearConfirmation {
         HStack(spacing: 6) {
           Text(clearMode == .all ? String(localized: "Clear all items including pinned?")
                                  : String(localized: "Clear unpinned items?"))

@@ -82,6 +82,7 @@ class HistoryItem {
   @Transient private var cachedPixelSize: NSSize?
   @Transient private var resolvedPixelSize = false
   @Transient private var cachedPNGData: Data?
+  @Transient private var ocrTask: Task<Void, Never>?
 
   init(contents: [HistoryItemContent] = []) {
     self.firstCopiedAt = firstCopiedAt
@@ -90,6 +91,10 @@ class HistoryItem {
   }
 
   func supersedes(_ item: HistoryItem) -> Bool {
+    // A group of file URLs is an ordered selection; a subset, different count, or reordering is distinct.
+    if fileURLContents.map(\.value) != item.fileURLContents.map(\.value) {
+      return false
+    }
     for content in item.contents where !Self.transientTypes.contains(content.type) {
       let targetCount = content.value?.count
       let matched = contents.contains { existing in
@@ -107,13 +112,15 @@ class HistoryItem {
     let pasteboardImageData = contentData(Self.imageTypes)
     let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
     guard pasteboardImageData == nil && universalClipboardImageURL == nil else {
-      Task {
+      ocrTask?.cancel()
+      ocrTask = Task { [weak self] in
         if let recognizedText = await Self.recognizeText(
           imageData: pasteboardImageData,
           fileURL: universalClipboardImageURL
-        ) {
+        ), !Task.isCancelled, let self {
           self.title = recognizedText
         }
+        self?.ocrTask = nil
       }
       return ""
     }
@@ -161,8 +168,17 @@ class HistoryItem {
       return []
     }
 
-    return allContentData([.fileURL])
-      .compactMap { URL(dataRepresentation: $0, relativeTo: nil, isAbsolute: true) }
+    return fileURLContents.compactMap { content in
+      content.value.flatMap { URL(dataRepresentation: $0, relativeTo: nil, isAbsolute: true) }
+    }
+  }
+
+  var fileURLContents: [HistoryItemContent] {
+    contents.lazy
+      .filter { $0.type == NSPasteboard.PasteboardType.fileURL.rawValue && $0.value != nil }
+      .enumerated()
+      .sorted { ($0.element.pasteboardIndex ?? $0.offset) < ($1.element.pasteboardIndex ?? $1.offset) }
+      .map(\.element)
   }
 
   var htmlData: Data? { contentData([.html]) }
@@ -265,6 +281,12 @@ class HistoryItem {
     cachedPNGData = nil
   }
 
+  @MainActor
+  func cancelOCR() {
+    ocrTask?.cancel()
+    ocrTask = nil
+  }
+
   var text: String? {
     guard let data = contentData([.string]) else {
       return nil
@@ -296,12 +318,6 @@ class HistoryItem {
     })
 
     return content?.value
-  }
-
-  private func allContentData(_ types: [NSPasteboard.PasteboardType]) -> [Data] {
-    return contents
-      .filter { types.contains(NSPasteboard.PasteboardType($0.type)) }
-      .compactMap { $0.value }
   }
 
   nonisolated private static let textRecognitionQueue = DispatchQueue(

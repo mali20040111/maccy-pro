@@ -52,7 +52,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     // Bridge FloatingPanel via AppDelegate.
     AppState.shared.appDelegate = self
 
-    Clipboard.shared.onNewCopy { History.shared.add($0) }
+    Clipboard.shared.onNewCopyWithGeneration { History.shared.add($0, changeCount: $1) }
     Clipboard.shared.start()
 
     Task {
@@ -111,6 +111,10 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     migrateUserDefaults()
     disableUnusedGlobalHotkeys()
 
+    if !Self.isTesting {
+      Task { await PreviewItemView.pruneExternalPreviewFiles() }
+    }
+
     panel = FloatingPanel(
       contentRect: NSRect(origin: .zero, size: Defaults[.windowSize]),
       identifier: Bundle.main.bundleIdentifier ?? "org.p0deje.Maccy",
@@ -128,7 +132,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationWillTerminate(_ notification: Notification) {
     if !isRestarting && Defaults[.clearOnQuit] {
-      AppState.shared.history.clear()
+      do {
+        try AppState.shared.history.clear()
+      } catch {
+        AppState.shared.history.logger.error("Could not clear clipboard history on quit")
+      }
     }
   }
 

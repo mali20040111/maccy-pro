@@ -60,3 +60,42 @@ nonisolated struct SizedString: Sendable {
     return index
   }
 }
+
+nonisolated struct PreviewTextStatistics: Equatable {
+  let characters: Int
+  // Split on whitespace only for text where that is a useful approximation.
+  let spaceSeparatedWords: Int?
+
+  init?(_ preview: SizedString) {
+    // For a large multi-paragraph payload, avoid blocking hover/keyboard
+    // selection on statistics that are optional to the preview.
+    guard preview.byteCount <= 64 * 1024 else { return nil }
+    var characters = 0
+    var words = 0
+    var inWord = false
+    var usesNonSpaceDelimitedScript = false
+    for character in preview.string {
+      characters += 1
+      if character.isWhitespace {
+        inWord = false
+      } else {
+        if !inWord { words += 1 }
+        inWord = true
+        if !usesNonSpaceDelimitedScript {
+          usesNonSpaceDelimitedScript = character.unicodeScalars.contains { scalar in
+            switch scalar.value {
+            case 0x0E00...0x0EFF, 0x1000...0x109F, 0x1780...0x17FF, // Thai, Lao, Myanmar, Khmer
+                 0x3040...0x30FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF,
+                 0x1B000...0x1B12F, 0x20000...0x2FFFF, 0x30000...0x323AF: // Japanese kana and Han
+              true
+            default:
+              false
+            }
+          }
+        }
+      }
+    }
+    self.characters = characters
+    self.spaceSeparatedWords = usesNonSpaceDelimitedScript ? nil : words
+  }
+}

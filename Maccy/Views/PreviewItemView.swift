@@ -11,16 +11,36 @@ struct PreviewItemView: View {
   @State private var failedImageItemID: UUID?
 
   private func openImageInPreview(_ image: NSImage) {
-    guard let data = item.item.imageData ?? image.tiffRepresentation else { return }
-    let url = FileManager.default.temporaryDirectory
-      .appendingPathComponent("MaccyPreview-\(item.id.uuidString).\(item.item.imageFileExtension)")
-    do {
-      try data.write(to: url, options: .atomic)
-    } catch {
-      NSApp.presentError(error)
-      return
+    let originalData = item.item.imageData
+    guard let data = originalData ?? image.tiffRepresentation else { return }
+    let fileExtension = originalData != nil ? item.item.imageFileExtension : "tiff"
+    Task {
+      do {
+        let url = try await ExternalPreviewFiles.shared.write(data, fileExtension: fileExtension)
+        let opened = NSWorkspace.shared.open(url)
+        await ExternalPreviewFiles.shared.finishHandoff(url, opened: opened)
+        guard opened else {
+          throw NSError(
+            domain: NSCocoaErrorDomain,
+            code: CocoaError.featureUnsupported.rawValue,
+            userInfo: [NSLocalizedDescriptionKey: String(localized: "Unable to open the image in a preview app.")]
+          )
+        }
+        await Self.pruneExternalPreviewFiles()
+      } catch {
+        NSApp.presentError(error)
+      }
     }
-    NSWorkspace.shared.open(url)
+  }
+
+  static func pruneExternalPreviewFiles() async {
+    await ExternalPreviewFiles.shared.removeExpired(minimumSweepInterval: 60 * 60) { url in
+      // Keep old copies while Preview or the current default viewer is running.
+      let viewerURL = NSWorkspace.shared.urlForApplication(toOpen: url)
+      let registeredViewer = viewerURL.flatMap { Bundle(url: $0)?.bundleIdentifier }
+      let possibleViewers = Set(["com.apple.Preview", registeredViewer].compactMap { $0 })
+      return possibleViewers.allSatisfy { NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty }
+    }
   }
 
   @ViewBuilder
@@ -95,6 +115,7 @@ struct PreviewItemView: View {
           .excludeFromWindowMovableByBackground()
           .padding(8)
           .help("Open in Preview (or double-click image)")
+          .accessibilityLabel(Text("Open in Preview (or double-click image)"))
         }
       }
       .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -187,6 +208,27 @@ struct PreviewItemView: View {
       .padding(.top, 8)
       .padding(.bottom, 4)
 
+      if !item.hasImage && !item.hasFileURLs && item.previewText.isTruncated {
+        HStack(spacing: 6) {
+          Image(systemName: "text.badge.ellipsis")
+            .accessibilityHidden(true)
+          Text("This preview does not show the full text.")
+            .fixedSize(horizontal: false, vertical: true)
+          Spacer(minLength: 4)
+          Button("Copy Full Item") {
+            appState.history.copyOnly(item)
+          }
+          .buttonStyle(.bordered)
+          .controlSize(.small)
+          .fixedSize()
+          .excludeFromWindowMovableByBackground()
+        }
+        .font(.system(size: 11))
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 14)
+        .padding(.bottom, 6)
+      }
+
       // Maximized preview canvas (~85% of right pane height)
       previewCanvas()
         .padding(.horizontal, 12)
@@ -222,14 +264,22 @@ struct PreviewItemView: View {
                 .font(.system(size: 11.5))
                 .foregroundStyle(.secondary)
             }
-          } else if !item.hasFileURLs {
-            Text("\(item.characterCount) chars · \(item.wordCount) words")
-              .font(.system(size: 11.5))
-              .foregroundStyle(.secondary)
-          } else {
+          } else if item.hasFileURLs {
             Text("\(item.fileURLs.count) file(s)")
               .font(.system(size: 11.5))
               .foregroundStyle(.secondary)
+          } else if !item.hasImage, let stats = item.previewTextStatistics {
+            Group {
+              if item.previewText.isTruncated {
+                Text("\(stats.characters) chars shown")
+              } else if let words = stats.spaceSeparatedWords {
+                Text("\(stats.characters) chars · \(words) words")
+              } else {
+                Text("\(stats.characters) chars")
+              }
+            }
+            .font(.system(size: 11.5))
+            .foregroundStyle(.secondary)
           }
 
           Spacer(minLength: 4)

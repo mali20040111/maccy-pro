@@ -6,7 +6,7 @@ import SwiftUI
 class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   var isPresented: Bool = false
   var statusBarButton: NSStatusBarButton?
-  var previousApplication: NSRunningApplication?
+  private(set) var pasteDestination: PasteDestination?
   let onClose: () -> Void
 
   static var minPanelWidth: CGFloat { 680 }
@@ -87,10 +87,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   func open(at popupPosition: PopupPosition = Defaults[.popupPosition]) {
-    if let frontmost = NSWorkspace.shared.frontmostApplication,
-       frontmost.bundleIdentifier != Bundle.main.bundleIdentifier {
-      previousApplication = frontmost
-    }
+    pasteDestination = PasteDestination.capture()
 
     let savedSize = Defaults[.windowSize]
     let visibleFrame = NSScreen.forPopup?.visibleFrame ?? NSScreen.main?.visibleFrame
@@ -149,11 +146,13 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     appState.finishEditing()
     appState.isContextMenuOpen = false
     appState.pendingClearConfirmation = nil
+    appState.failedClearHistory = nil
     appState.navigator.isDragAndDropInProgress = false
     appState.navigator.isManualMultiSelect = false
     appState.navigator.hoverSelectionWhileKeyboardNavigating = nil
     appState.history.releasePreviewCaches()
     isPresented = false
+    pasteDestination = nil
     statusBarButton?.isHighlighted = false
     onClose()
   }

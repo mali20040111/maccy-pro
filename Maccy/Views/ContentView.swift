@@ -94,7 +94,7 @@ struct ContentView: View {
           }
           .frame(maxWidth: .infinity, maxHeight: .infinity)
 
-          if showFooter || appState.pendingClearConfirmation != nil {
+          if showFooter || appState.pendingClearConfirmation != nil || appState.failedClearHistory != nil {
             Divider()
               .overlay(Color.primary.opacity(0.08))
             FooterView(footer: appState.footer)

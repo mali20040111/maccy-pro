@@ -155,6 +155,11 @@ struct GeneralSettingsPane: View {
       }
 
       Settings.Section(title: "", bottomDivider: true) {
+        Defaults.Toggle(key: .showClipboardContentInNotifications) {
+          Text("Show Clipboard Content in Notifications")
+        }
+        .help(Text("Only show copied content in system notifications when you enable this setting."))
+
         if let notificationsURL = notificationsURL {
           Link(destination: notificationsURL, label: {
             HStack(spacing: 4) {

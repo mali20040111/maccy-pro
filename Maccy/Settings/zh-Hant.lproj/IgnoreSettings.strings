@@ -7,3 +7,13 @@
 "IgnoredPasteboardTypesReset" = "重設";
 "RegexpTab" = "正規表示式";
 "IgnoredRegexpsDescription" = "可以根據所設的正規表示式來忽略特定的拷貝。";
+"Add Rule" = "新增規則";
+"Remove Rule" = "刪除規則";
+"Edit Rule" = "編輯規則";
+"Save Rule" = "儲存規則";
+"This rule already exists." = "這條規則已存在。";
+"Invalid regular expression." = "正規表示式無效。";
+"This rule no longer exists." = "這條規則已被刪除。";
+"Add Application" = "新增應用程式";
+"Remove Application" = "刪除應用程式";
+"Cancel" = "取消";

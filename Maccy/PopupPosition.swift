@@ -34,7 +34,9 @@ enum PopupPosition: String, CaseIterable, Identifiable, CustomStringConvertible,
       }
     case .window:
       if let frame = NSWorkspace.shared.frontmostApplication?.windowFrame {
-        return NSRect.centered(ofSize: size, in: frame).origin
+        let centered = NSRect.centered(ofSize: size, in: frame).origin
+        let screen = NSScreen.screens.first { $0.frame.intersects(frame) } ?? NSScreen.forPopup
+        return constrained(centered, ofSize: size, to: screen)
       }
     case .statusItem:
       if let statusBarButton {
@@ -48,10 +50,7 @@ enum PopupPosition: String, CaseIterable, Identifiable, CustomStringConvertible,
     case .lastPosition:
       if let frame = NSScreen.forPopup?.visibleFrame {
         let relativePos = Defaults[.windowPosition]
-        let anchorX = frame.minX + frame.width * relativePos.x
-        let anchorY = frame.minY + frame.height * relativePos.y
-        // Anchor is top middle of frame
-        return NSPoint(x: anchorX - size.width / 2, y: anchorY - size.height)
+        return Self.restoredOrigin(size: size, relativePosition: relativePos, in: frame)
       }
     default:
       break
@@ -63,15 +62,30 @@ enum PopupPosition: String, CaseIterable, Identifiable, CustomStringConvertible,
     return constrained(point, ofSize: size, to: screen)
   }
 
-  // Ensure that window doesn't spill over to an adjacent screen.
+  nonisolated static func restoredOrigin(size: NSSize, relativePosition: NSPoint, in frame: NSRect) -> NSPoint {
+    // A saved top-center anchor can be outside bounds after a display or scale change.
+    let anchorX = frame.minX + frame.width * relativePosition.x
+    let anchorY = frame.minY + frame.height * relativePosition.y
+    return clamped(
+      NSPoint(x: anchorX - size.width / 2, y: anchorY - size.height),
+      size: size,
+      in: frame
+    )
+  }
+
+  // Ensure that window doesn't spill into an adjacent screen. For an oversized
+  // window keep the left/top edge accessible instead of placing both edges outside.
+  nonisolated static func clamped(_ origin: NSPoint, size: NSSize, in frame: NSRect) -> NSPoint {
+    NSPoint(
+      x: max(frame.minX, min(origin.x, frame.maxX - size.width)),
+      y: min(max(origin.y, frame.minY), frame.maxY - size.height)
+    )
+  }
+
   private func constrained(_ origin: NSPoint, ofSize size: NSSize, to screen: NSScreen?) -> NSPoint {
     guard let frame = screen?.visibleFrame else {
       return origin
     }
-
-    return NSPoint(
-      x: min(max(origin.x, frame.minX), frame.maxX - size.width),
-      y: min(max(origin.y, frame.minY), frame.maxY - size.height)
-    )
+    return Self.clamped(origin, size: size, in: frame)
   }
 }

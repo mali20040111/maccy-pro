@@ -47,7 +47,8 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   @ObservationIgnored private var _isColor: Bool?
   @ObservationIgnored private var _isLink: Bool?
   @ObservationIgnored private var _previewText: SizedString?
-  @ObservationIgnored private var _textStats: (characters: Int, words: Int)?
+  @ObservationIgnored private var _previewTextStatistics: PreviewTextStatistics?
+  @ObservationIgnored private var _resolvedPreviewTextStatistics = false
   @ObservationIgnored private var _displayTitle: String?
 
   var hasImage: Bool {
@@ -158,28 +159,12 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     return value
   }
 
-  private var textStats: (characters: Int, words: Int) {
-    if let cached = _textStats { return cached }
-    let string = previewText.string
-    var chars = 0
-    var words = 0
-    var inWord = false
-    for ch in string {
-      chars += 1
-      if ch.isWhitespace || ch.isNewline {
-        inWord = false
-      } else if !inWord {
-        inWord = true
-        words += 1
-      }
-    }
-    let stats = (chars, words)
-    _textStats = stats
-    return stats
+  var previewTextStatistics: PreviewTextStatistics? {
+    if _resolvedPreviewTextStatistics { return _previewTextStatistics }
+    _resolvedPreviewTextStatistics = true
+    _previewTextStatistics = PreviewTextStatistics(previewText)
+    return _previewTextStatistics
   }
-
-  var characterCount: Int { textStats.characters }
-  var wordCount: Int { textStats.words }
 
   func matches(filter: HistoryFilter) -> Bool {
     switch filter {
@@ -270,7 +255,8 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     _hasPlainText = nil
     _hasRichText = nil
     _previewText = nil
-    _textStats = nil
+    _previewTextStatistics = nil
+    _resolvedPreviewTextStatistics = false
     attributedTitle = nil
     invalidateTitleDerivedCaches()
     title = item.title
@@ -353,6 +339,7 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
     previewImage?.recache()
     thumbnailImage = nil
     previewImage = nil
+    item.cancelOCR()
     item.clearDecodedImageCache()
   }
 
@@ -364,21 +351,58 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
       return
     }
 
-    var attributedString = AttributedString(title.shortened(to: 500))
+    let maxLength = 500
+    let prefixEnd = title.index(title.startIndex, offsetBy: maxLength, limitedBy: title.endIndex) ?? title.endIndex
+    let firstMatch = ranges.map(\.lowerBound).min()
+
+    let windowStart: String.Index
+    let windowEnd: String.Index
+    let prefixEllipsis: String
+
+    if let firstMatch, firstMatch >= prefixEnd {
+      // Shift the display window around matches past the 500-character prefix so the hit stays visible.
+      windowStart = title.index(firstMatch, offsetBy: -40, limitedBy: title.startIndex) ?? title.startIndex
+      windowEnd = title.index(windowStart, offsetBy: maxLength, limitedBy: title.endIndex) ?? title.endIndex
+      prefixEllipsis = windowStart > title.startIndex ? "…" : ""
+    } else {
+      windowStart = title.startIndex
+      windowEnd = prefixEnd
+      prefixEllipsis = ""
+    }
+
+    let slice = String(title[windowStart..<windowEnd])
+    let displayText = prefixEllipsis + slice
+    var attributedString = AttributedString(displayText)
+    let ellipsisOffset = prefixEllipsis.utf8.count
+    let windowStartUTF8 = title.utf8.distance(from: title.startIndex, to: windowStart)
+    let windowLengthUTF8 = slice.utf8.count
+
     for range in ranges {
-      if let lowerBound = AttributedString.Index(range.lowerBound, within: attributedString),
-         let upperBound = AttributedString.Index(range.upperBound, within: attributedString) {
-        switch Defaults[.highlightMatch] {
-        case .bold:
-          attributedString[lowerBound..<upperBound].font = .bold(.body)()
-        case .italic:
-          attributedString[lowerBound..<upperBound].font = .italic(.body)()
-        case .underline:
-          attributedString[lowerBound..<upperBound].underlineStyle = .single
-        default:
-          attributedString[lowerBound..<upperBound].backgroundColor = .findHighlightColor
-          attributedString[lowerBound..<upperBound].foregroundColor = .black
-        }
+      let rawStart = title.utf8.distance(from: title.startIndex, to: range.lowerBound)
+      let rawEnd = title.utf8.distance(from: title.startIndex, to: range.upperBound)
+      let clampedStart = max(rawStart, windowStartUTF8)
+      let clampedEnd = min(rawEnd, windowStartUTF8 + windowLengthUTF8)
+      guard clampedStart < clampedEnd else { continue }
+
+      let targetStartUTF8 = ellipsisOffset + (clampedStart - windowStartUTF8)
+      let targetEndUTF8 = ellipsisOffset + (clampedEnd - windowStartUTF8)
+      guard let stringLower = displayText.utf8.index(displayText.startIndex, offsetBy: targetStartUTF8, limitedBy: displayText.endIndex),
+            let stringUpper = displayText.utf8.index(displayText.startIndex, offsetBy: targetEndUTF8, limitedBy: displayText.endIndex),
+            let lowerBound = AttributedString.Index(stringLower, within: attributedString),
+            let upperBound = AttributedString.Index(stringUpper, within: attributedString) else {
+        continue
+      }
+
+      switch Defaults[.highlightMatch] {
+      case .bold:
+        attributedString[lowerBound..<upperBound].font = .bold(.body)()
+      case .italic:
+        attributedString[lowerBound..<upperBound].font = .italic(.body)()
+      case .underline:
+        attributedString[lowerBound..<upperBound].underlineStyle = .single
+      default:
+        attributedString[lowerBound..<upperBound].backgroundColor = .findHighlightColor
+        attributedString[lowerBound..<upperBound].foregroundColor = .black
       }
     }
 

@@ -14,7 +14,7 @@ extension SharedStateTests {
     let history = History.shared
 
     init() {
-      History.shared.clearAll()
+      try? History.shared.clearAll()
       Defaults[.size] = 10
       Defaults[.sortBy] = .firstCopiedAt
       Defaults[.pinOrder] = PinOrder()
@@ -312,7 +312,7 @@ extension SharedStateTests {
       Storage.shared.context.insert(orphan)
       try Storage.shared.context.save()
 
-      history.clear()
+      try history.clear()
 
       #expect(history.items.toArray() == [pinned])
       try assertStorageCounts(items: 1, contents: 1)
@@ -329,7 +329,7 @@ extension SharedStateTests {
       ))
       try Storage.shared.context.save()
 
-      history.clearAll()
+      try history.clearAll()
 
       #expect(history.items.toArray() == [])
       try assertStorageCounts(items: 0, contents: 0)
@@ -773,7 +773,7 @@ extension SharedStateTests {
       let second = history.add(historyItem("two"))
       history.pasteStack = PasteStack(items: [first, second], modifierFlags: [])
       history.handlePasteStack()
-      history.clearAll()
+      try history.clearAll()
       let changeCount = Clipboard.shared.pasteboard.changeCount
       try await Task.sleep(for: .milliseconds(200))
       #expect(history.pasteStack == nil)
@@ -782,7 +782,7 @@ extension SharedStateTests {
     }
 
     @Test("Pressing Enter on an empty list does not overwrite the system clipboard")
-    func emptyListSelectDoesNotOverwritePasteboard() {
+    func emptyListSelectDoesNotOverwritePasteboard() throws {
       let state = AppState.shared
       let savedClearSystemClipboard = Defaults[.clearSystemClipboard]
       defer {
@@ -791,7 +791,7 @@ extension SharedStateTests {
       }
 
       Defaults[.clearSystemClipboard] = false
-      history.clearAll()
+      try history.clearAll()
       Clipboard.shared.pasteboard.clearContents()
       Clipboard.shared.pasteboard.setString("keep-system-clipboard", forType: .string)
       let changeCount = Clipboard.shared.pasteboard.changeCount
@@ -811,7 +811,7 @@ extension SharedStateTests {
     }
 
     @Test("Clearing history dismisses editing only when the edited item was removed")
-    func clearDismissesDeletedEditingItemOnly() {
+    func clearDismissesDeletedEditingItemOnly() throws {
       let state = AppState.shared
       defer {
         state.finishEditing()
@@ -822,17 +822,17 @@ extension SharedStateTests {
       let unpinned = history.add(historyItem("drop"))
 
       state.beginEditing(pinned)
-      history.clear()
+      try history.clear()
       #expect(state.editingItem == pinned)
 
       let unpinned2 = history.add(historyItem("drop-again"))
       state.beginEditing(unpinned2)
-      history.clear()
+      try history.clear()
       #expect(state.editingItem == nil)
       _ = unpinned
 
       state.beginEditing(pinned)
-      history.clearAll()
+      try history.clearAll()
       #expect(state.editingItem == nil)
     }
 

@@ -74,6 +74,11 @@ nonisolated extension Defaults.Keys {
   static let windowSize = Key<NSSize>("windowSize", default: NSSize(width: 880, height: 560), suite: preferencesSuite)
   static let windowPosition = Key<NSPoint>("windowPosition", default: NSPoint(x: 0.5, y: 0.8), suite: preferencesSuite)
   static let showApplicationIcons = Key<Bool>("showApplicationIcons", default: true, suite: preferencesSuite)
+  static let showClipboardContentInNotifications = Key<Bool>(
+    "showClipboardContentInNotifications",
+    default: false,
+    suite: preferencesSuite
+  )
   static let showHexColorSwatch = Key<Bool>("showHexColorSwatch", default: true, suite: preferencesSuite)
   static let previewWidth = Key<CGFloat>("previewWidth", default: 560, suite: preferencesSuite)
 }

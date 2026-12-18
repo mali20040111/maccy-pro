@@ -240,6 +240,42 @@ extension SharedStateTests {
       #expect(results.first?.score == 0.0)
     }
 
+    @Test("Long pasted phrases in fuzzy mode match the entire phrase and highlight it")
+    func longPastedPhrase() throws {
+      Defaults[.searchMode] = .fuzzy
+      let prefix = String(repeating: "测", count: Int.bitWidth)
+      let query = prefix + "X"
+      let match = HistoryItemDecorator(Self.historyItemWithTitle("🧑🏽‍💻 " + prefix + "x 完"))
+      let near = HistoryItemDecorator(Self.historyItemWithTitle("🧑🏽‍💻 " + prefix + "Y 完"))
+      // Exercise both history sizes used by fuzzy search and ensure that
+      // case-insensitivity and indices into the original title are retained.
+      for count in [1, 40] {
+        let rows = Array(repeating: near, count: count) + [match]
+        let results = Search().search(string: query, within: rows)
+        #expect(results.map(\.object) == [match])
+        let range = try #require(results.first?.ranges.first)
+        #expect(String(match.title[range]) == prefix + "x")
+      }
+    }
+
+    @Test("A mixed-mode regex is still honored beyond the fuzzy pattern limit")
+    func longMixedRegex() {
+      Defaults[.searchMode] = .mixed
+      let token = String(repeating: "中", count: Int.bitWidth)
+      let row = HistoryItemDecorator(Self.historyItemWithTitle(token + "42"))
+      #expect(Search().search(string: token + #"\d+"#, within: [row]).map(\.object) == [row])
+      #expect(Search().search(string: token + "X", within: [row]).isEmpty)
+    }
+
+    @Test("Fuzzy input is bounded by whole graphemes, not encoded bytes")
+    func fuzzyTitleBudget() {
+      let grapheme = "🧑🏽‍💻"
+      let exactBudget = String(repeating: grapheme, count: 5_000)
+      #expect(Search.fuzzySearchText("") == "")
+      #expect(Search.fuzzySearchText(exactBudget) == exactBudget)
+      #expect(Search.fuzzySearchText(exactBudget + "尾") == exactBudget)
+    }
+
     private func search(_ string: String) -> [Search.SearchResult] {
       return Search().search(string: string, within: items)
     }

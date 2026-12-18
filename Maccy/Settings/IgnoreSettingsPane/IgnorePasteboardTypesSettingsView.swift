@@ -4,46 +4,12 @@ import SwiftUI
 struct IgnorePasteboardTypesSettingsView: View {
   @Default(.ignoredPasteboardTypes) private var ignoredPasteboardTypes
 
-  @FocusState private var focus: String.ID?
-  @State private var edit = ""
-  @State private var selection = ""
-
   var body: some View {
     VStack(alignment: .leading) {
-      List(selection: $selection) {
-        ForEach(ignoredPasteboardTypes.sorted()) { type in
-          TextField("", text: Binding(
-            get: { type },
-            set: {
-              guard !$0.isEmpty, type != $0 else { return }
-              edit = $0
-            })
-          )
-          .onSubmit {
-            remove(type)
-            ignoredPasteboardTypes.insert(edit)
-          }
-          .focused($focus, equals: type)
-        }
-      }
-      .onDeleteCommand {
-        remove(selection)
-      }
-
-      HStack {
-        ControlGroup {
-          Button("", systemImage: "plus") {
-            ignoredPasteboardTypes.insert("xxx.yyy.zzz")
-            focus = "xxx.yyy.zzz"
-          }
-          Button("", systemImage: "minus") {
-            remove(selection)
-          }
-        }
-        .frame(width: 50)
-
-        Spacer()
-
+      IgnoreRuleList(rules: Binding(
+        get: { ignoredPasteboardTypes.sorted() },
+        set: { ignoredPasteboardTypes = Set($0) }
+      ), kind: .pasteboardType) {
         Button {
           Defaults.reset(.ignoredPasteboardTypes)
         } label: {
@@ -57,12 +23,6 @@ struct IgnorePasteboardTypesSettingsView: View {
         .controlSize(.small)
     }
     .padding()
-  }
-
-  private func remove(_ type: String?) {
-    guard let type else { return }
-
-    ignoredPasteboardTypes.remove(type)
   }
 }
 

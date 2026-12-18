@@ -34,7 +34,7 @@ class Footer: ItemsContainer {
         suppressConfirmation: suppressClearAlert
       ) {
         Task { @MainActor in
-          AppState.shared.history.clear()
+          AppState.shared.performClearHistory(includePinned: false)
         }
       },
       FooterItem(
@@ -50,7 +50,7 @@ class Footer: ItemsContainer {
         suppressConfirmation: suppressClearAlert
       ) {
         Task { @MainActor in
-          AppState.shared.history.clearAll()
+          AppState.shared.performClearHistory(includePinned: true)
         }
       },
       FooterItem(

@@ -7,3 +7,13 @@
 "IgnoredPasteboardTypesReset" = "Reset";
 "RegexpTab" = "Regular expressions";
 "IgnoredRegexpsDescription" = "It's possible to ignore certain copies from remembering based on defined regular expressions.";
+"Add Rule" = "Add Rule";
+"Remove Rule" = "Remove Rule";
+"Edit Rule" = "Edit Rule";
+"Save Rule" = "Save Rule";
+"This rule already exists." = "This rule already exists.";
+"Invalid regular expression." = "Invalid regular expression.";
+"This rule no longer exists." = "This rule no longer exists.";
+"Add Application" = "Add Application";
+"Remove Application" = "Remove Application";
+"Cancel" = "Cancel";

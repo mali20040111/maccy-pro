@@ -5,12 +5,17 @@ struct IgnoreApplicationsSettingsView: View {
   @Default(.ignoredApps) private var ignoredApps
 
   @State private var isAdding = false
-  @State private var selection = ""
+  @State private var selection: String?
+
+  private var visibleIgnoredApps: [String] {
+    var seen = Set<String>()
+    return ignoredApps.filter { seen.insert($0).inserted }
+  }
 
   var body: some View {
     VStack(alignment: .leading) {
       List(selection: $selection) {
-        ForEach($ignoredApps) { $app in
+        ForEach(visibleIgnoredApps, id: \.self) { app in
           if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app) {
             Label(
               title: {
@@ -34,16 +39,18 @@ struct IgnoreApplicationsSettingsView: View {
 
       HStack {
         ControlGroup {
-          Button("", systemImage: "plus") {
-            isAdding = true
+          Button { isAdding = true } label: {
+            Label { Text("Add Application", tableName: "IgnoreSettings") } icon: { Image(systemName: "plus") }
           }
 
-          Button("", systemImage: "minus") {
-            remove(selection)
+          Button { remove(selection) } label: {
+            Label { Text("Remove Application", tableName: "IgnoreSettings") } icon: { Image(systemName: "minus") }
           }
+          .disabled(selection == nil)
         }
+        .labelStyle(.iconOnly)
         .frame(width: 50)
-        .fileDialogDefaultDirectory(URL(string: "/Applications"))
+        .fileDialogDefaultDirectory(URL(fileURLWithPath: "/Applications", isDirectory: true))
         .fileImporter(
           isPresented: $isAdding,
           allowedContentTypes: [.application]
@@ -63,6 +70,7 @@ struct IgnoreApplicationsSettingsView: View {
                let bundleIdentifier = bundle.bundleIdentifier,
                !ignoredApps.contains(bundleIdentifier) {
               ignoredApps.append(bundleIdentifier)
+              selection = bundleIdentifier
             }
           case .failure(let error):
             print("Failed to select application: \(error)")
@@ -85,6 +93,7 @@ struct IgnoreApplicationsSettingsView: View {
     guard let app else { return }
 
     ignoredApps.removeAll(where: { $0 == app })
+    selection = nil
   }
 }
 

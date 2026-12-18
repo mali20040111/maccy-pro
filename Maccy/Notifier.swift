@@ -1,4 +1,5 @@
 import AppKit
+import Defaults
 import UserNotifications
 
 class Notifier {
@@ -10,6 +11,12 @@ class Notifier {
         NSLog("Failed to authorize notifications: \(String(describing: error))")
       }
     }
+  }
+
+  nonisolated static func notificationBody(for title: String, showClipboardContent: Bool) -> String {
+    // Notification Center retains delivered alerts independently of Maccy's history.
+    guard showClipboardContent, !title.isEmpty else { return String(localized: "Copied to Clipboard") }
+    return title
   }
 
   static func notify(body: String?, sound: NSSound?) {
@@ -26,7 +33,10 @@ class Notifier {
 
       let content = UNMutableNotificationContent()
       if isAlertEnabled {
-        content.body = body
+        content.body = notificationBody(
+          for: body,
+          showClipboardContent: Defaults[.showClipboardContentInNotifications]
+        )
       }
 
       let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
