@@ -26,6 +26,7 @@ class Clipboard {
   #endif
 
   private var timer: Timer?
+  private var isTerminating = false
 
   private let dynamicTypePrefix = "dyn."
   private let microsoftSourcePrefix = "com.microsoft.ole.source."
@@ -65,6 +66,7 @@ class Clipboard {
   }
 
   func start() {
+    guard !isTerminating else { return }
     timer?.invalidate()
     let interval = Defaults[.clipboardCheckInterval]
     let scheduled = Timer.scheduledTimer(
@@ -76,6 +78,15 @@ class Clipboard {
     )
     scheduled.tolerance = min(0.1, interval * 0.2)
     timer = scheduled
+  }
+
+  /// A deferred clear-on-quit must not ingest a later copy while temporary previews are being purged.
+  @MainActor
+  func stopForTermination() {
+    isTerminating = true
+    timer?.invalidate()
+    timer = nil
+    ingestion.discardPending()
   }
 
   func restart() {
@@ -166,26 +177,26 @@ class Clipboard {
     } else {
       vCode = Sauce.shared.keyCode(for: KeyChord.pasteKey)
     }
-    let cmdCode = CGKeyCode(kVK_Command)
-    let cmdFlag: CGEventFlags = .maskCommand
-
     pasteLogger.notice("Posting Cmd+V (vCode=\(vCode, privacy: .public)) to verified target")
+    Self.dispatchPaste(to: destination.application.processIdentifier, vCode: vCode)
+  }
 
+  /// Keep the four key events bound to the captured process even if foreground
+  /// focus changes between the final AX check and actual WindowServer delivery.
+  static func dispatchPaste(
+    to pid: pid_t, vCode: CGKeyCode, post: (CGEvent, pid_t) -> Void = { $0.postToPid($1) }
+  ) {
+    let cmdCode = CGKeyCode(kVK_Command)
     let source = CGEventSource(stateID: .hidSystemState)
-    let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: cmdCode, keyDown: true)
-    let keyVDown = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: true)
-    let keyVUp = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: false)
-    let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: cmdCode, keyDown: false)
-
-    cmdDown?.flags = cmdFlag
-    keyVDown?.flags = cmdFlag
-    keyVUp?.flags = cmdFlag
-    cmdUp?.flags = []
-
-    cmdDown?.post(tap: .cghidEventTap)
-    keyVDown?.post(tap: .cghidEventTap)
-    keyVUp?.post(tap: .cghidEventTap)
-    cmdUp?.post(tap: .cghidEventTap)
+    guard let cmdDown = CGEvent(keyboardEventSource: source, virtualKey: cmdCode, keyDown: true),
+          let keyVDown = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: true),
+          let keyVUp = CGEvent(keyboardEventSource: source, virtualKey: vCode, keyDown: false),
+          let cmdUp = CGEvent(keyboardEventSource: source, virtualKey: cmdCode, keyDown: false) else { return }
+    cmdDown.flags = .maskCommand
+    keyVDown.flags = .maskCommand
+    keyVUp.flags = .maskCommand
+    cmdUp.flags = []
+    [cmdDown, keyVDown, keyVUp, cmdUp].forEach { post($0, pid) }
   }
 
   @MainActor
@@ -203,7 +214,7 @@ class Clipboard {
   @objc
   @MainActor
   func checkForChangesInPasteboard() { // swiftlint:disable:this cyclomatic_complexity
-    guard pasteboard.changeCount != changeCount, ingestion.canPoll else {
+    guard !isTerminating, pasteboard.changeCount != changeCount else {
       return
     }
 

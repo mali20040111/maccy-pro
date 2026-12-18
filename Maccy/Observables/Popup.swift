@@ -41,6 +41,9 @@ class Popup {
   private var state: PopupState = .toggle
 
   init() {
+    #if DEBUG
+    guard !History.isRunningUnitTests else { return }
+    #endif
     KeyboardShortcuts.onKeyDown(for: .popup, action: handleFirstKeyDown)
     initEventsMonitor()
   }
@@ -79,6 +82,16 @@ class Popup {
 
   func isClosed() -> Bool {
     AppState.shared.appDelegate?.panel.isPresented != true
+  }
+
+  /// Schedule only for the picker session that received the event, never for its successor.
+  @MainActor
+  func afterPickerEvent(_ action: @escaping @MainActor () -> Void) {
+    guard let panel = AppState.shared.appDelegate?.panel, let session = panel.presentationID else { return }
+    Task { @MainActor [weak panel] in
+      guard panel?.presentationID == session else { return }
+      action()
+    }
   }
 
   private func handleFirstKeyDown() {
@@ -137,7 +150,7 @@ class Popup {
           let modifierFlags = event.modifierFlags
             .intersection(.deviceIndependentFlagsMask)
             .subtracting([.capsLock, .numericPad, .function])
-          Task { @MainActor in
+          afterPickerEvent {
             AppState.shared.select(flags: modifierFlags)
           }
           return nil
@@ -164,7 +177,7 @@ class Popup {
       if let item = History.shared.pressedShortcutItem {
         AppState.shared.navigator.select(item: item)
         let modifierFlags = NSEvent.ModifierFlags.currentModifierFlags
-        Task { @MainActor in
+        afterPickerEvent {
           AppState.shared.history.select(item, flags: modifierFlags)
         }
         return nil
@@ -193,7 +206,7 @@ class Popup {
     // If we are in cycle mode, releasing modifiers triggers a selection
     if state == .cycle && allModifiersReleased(event) {
       let modifierFlags = NSEvent.ModifierFlags.currentModifierFlags
-      DispatchQueue.main.async {
+      afterPickerEvent {
         AppState.shared.select(flags: modifierFlags)
       }
       return nil

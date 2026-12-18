@@ -330,17 +330,17 @@ class HistoryItemDecorator: Identifiable, Hashable, HasVisibility {
   }
 
   @MainActor
-  func cleanupImages() {
+  func releaseThumbnailImageCache() {
     thumbnailImageGenerationTask?.cancel()
-    previewImageGenerationTask?.cancel()
     thumbnailImageGenerationTask = nil
-    previewImageGenerationTask = nil
-    thumbnailImage?.recache()
-    previewImage?.recache()
     thumbnailImage = nil
-    previewImage = nil
+  }
+
+  @MainActor
+  func cleanupImages() {
+    releaseThumbnailImageCache()
+    releasePreviewImageCache()
     item.cancelOCR()
-    item.clearDecodedImageCache()
   }
 
   func highlight(_ query: String, _ ranges: [Range<String.Index>]) {

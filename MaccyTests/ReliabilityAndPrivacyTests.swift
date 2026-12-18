@@ -1,6 +1,7 @@
 import AppKit
 import Defaults
 import Foundation
+import os
 import SwiftData
 import Testing
 @testable import Maccy
@@ -136,6 +137,46 @@ struct ReliabilityAndPrivacyTests {
     #expect(deliveredGenerations == [1, 2])
   }
 
+  @Test("A slow TIFF conversion never withholds subsequent captures, duplicates them, or revives a cleared copy")
+  func burstCaptureFallback() async {
+    let calls = OSAllocatedUnfairLock(initialState: 0)
+    let ingestion = ClipboardIngestion { capture in
+      calls.withLock { $0 += 1 }
+      return capture.normalized()
+    }
+    var delivered: [Int] = []
+    var types: [String] = []
+    func submit(_ id: Int, tiff: Bool) {
+      let type = tiff ? NSPasteboard.PasteboardType.tiff : .string
+      ingestion.submit(ClipboardCapture(
+        flavors: [.init(type: type.rawValue, data: Data([UInt8(id)]), sourceIndex: 0)],
+        generation: id, application: nil, observedAt: .now, allowPNG: true
+      )) {
+        delivered.append($0.generation)
+        types.append($0.flavors[0].type)
+      }
+    }
+
+    // No suspension between submits: the main actor cannot have delivered the encoding completion.
+    submit(0, tiff: true)
+    for id in 1...12 { submit(id, tiff: id.isMultiple(of: 2)) }
+    #expect(delivered == Array(0...12))
+    #expect(types.first == NSPasteboard.PasteboardType.tiff.rawValue)
+    await ingestion.encodingTask?.value
+    #expect(delivered == Array(0...12))
+
+    submit(13, tiff: true)
+    ingestion.discardPending()
+    submit(14, tiff: false)
+    await ingestion.encodingTask?.value
+    #expect(delivered == Array(0...12) + [14])
+    #expect(calls.withLock { $0 } == 0) // Superseded before scheduling, no off-main compression work.
+    submit(15, tiff: true)
+    await ingestion.encodingTask?.value
+    #expect(calls.withLock { $0 } == 1) // A lone image still uses storage-saving normalization.
+    #expect(delivered == Array(0...12) + [14, 15])
+  }
+
   @Test("File URL selection order survives unordered SwiftData relationship")
   func fileURLOrderPreserved() {
     let names = ["B.txt", "A.txt", "C.txt"]
@@ -190,6 +231,49 @@ struct ReliabilityAndPrivacyTests {
 
     await store.removeAll()
     #expect(!FileManager.default.fileExists(atPath: second.path))
+  }
+
+  @Test("Explicit clear retires in-flight preview files after handoff, but not subsequent previews")
+  func clearDuringExternalHandoff() async throws {
+    let root = URL.temporaryDirectory.appendingPathComponent("MaccyHandoff-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ExternalPreviewFiles(directory: root)
+    let old = try await store.write(Data([1]), fileExtension: "png")
+    await store.removeAll()
+    #expect(FileManager.default.fileExists(atPath: old.path))
+    let fresh = try await store.write(Data([2]), fileExtension: "png")
+    await store.finishHandoff(old, opened: true)
+    await store.finishHandoff(fresh, opened: true)
+    #expect(!FileManager.default.fileExists(atPath: old.path))
+    #expect(FileManager.default.fileExists(atPath: fresh.path))
+  }
+
+  @Test("Preview gestures stay ordered across clearing; exit purges even if the viewer never calls back")
+  func clearAndTerminatePreviewRequests() async throws {
+    let root = URL.temporaryDirectory.appendingPathComponent("MaccyQuit-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = ExternalPreviewFiles(directory: root)
+    let requests = ExternalPreviewRequests(files: store)
+    var opened: [URL] = []
+    let stale = requests.open(Data([1]), fileExtension: "png") { opened.append($0); return true }
+    requests.clear()
+    let fresh = requests.open(Data([2]), fileExtension: "png") { opened.append($0); return true }
+    let staleResult = try await stale.value
+    let freshResult = try await fresh.value
+    #expect(staleResult == nil)
+    #expect(freshResult == true)
+    #expect(opened.count == 1)
+    let freshURL = try #require(opened.first)
+    let pending = try await store.write(Data([3]), fileExtension: "png")
+    let unrelated = root.appendingPathComponent("keep.txt")
+    try Data([4]).write(to: unrelated)
+    await requests.clear(terminating: true).value
+    #expect(!FileManager.default.fileExists(atPath: freshURL.path))
+    #expect(!FileManager.default.fileExists(atPath: pending.path))
+    #expect(FileManager.default.fileExists(atPath: unrelated.path))
+    let late = try await requests.open(Data([5]), fileExtension: "png") { opened.append($0); return true }.value
+    #expect(late == nil)
+    #expect(opened.count == 1)
   }
 
   @Test("Notifier hides clipboard text unless explicitly enabled")

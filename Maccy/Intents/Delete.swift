@@ -17,7 +17,8 @@ struct Delete: AppIntent, CustomIntentMigratedAppIntent {
     try await MainActor.run {
       let item = try AppState.shared.history.itemForIntent(number: number)
 
-      AppState.shared.history.delete(item)
+      // Shortcuts must not report success if the persistence transaction failed.
+      try AppState.shared.history.deleteBatch([item])
     }
 
     return .result()

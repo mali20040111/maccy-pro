@@ -17,7 +17,8 @@ struct Clear: AppIntent, CustomIntentMigratedAppIntent {
     }
 
     do {
-      try await AppState.shared.history.clear()
+      let cleanup = try await AppState.shared.history.clear()
+      await cleanup.value
     } catch {
       throw AppIntentError.clearHistoryFailed
     }

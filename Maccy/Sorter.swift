@@ -74,7 +74,7 @@ class Sorter {
   func sort(_ items: [HistoryItem], by: By = Defaults[.sortBy]) -> [HistoryItem] {
     let sortedUnpinned = items
       .filter { $0.pin == nil }
-      .sorted(by: { bySortingAlgorithm($0, $1, by) })
+      .sorted(by: { isBefore($0, $1, by) })
 
     let pinnedItems = items.filter { $0.pin != nil }
     let pinOrder = Defaults[.pinOrder].pins
@@ -96,7 +96,7 @@ class Sorter {
     }
   }
 
-  private func bySortingAlgorithm(_ lhs: HistoryItem, _ rhs: HistoryItem, _ by: By) -> Bool {
+  func isBefore(_ lhs: HistoryItem, _ rhs: HistoryItem, _ by: By) -> Bool {
     switch by {
     case .firstCopiedAt:
       return lhs.firstCopiedAt > rhs.firstCopiedAt
@@ -110,3 +110,29 @@ class Sorter {
 }
 // swiftlint:enable identifier_name
 // swiftlint:enable type_name
+
+// Stable destination after exactly one key changed in an otherwise sorted array.
+// Earlier ties stay before the updated value and later ties stay after it.
+nonisolated func stableDestination<T>(in rows: [T], at index: Int, before: (T, T) -> Bool) -> Int {
+  let value = rows[index]
+  var low: Int, high: Int
+  if index > 0 && before(value, rows[index - 1]) {
+    low = 0
+    high = index
+    while low < high {
+      let mid = low + (high - low) / 2
+      if before(value, rows[mid]) { high = mid } else { low = mid + 1 }
+    }
+    return low
+  }
+  if index + 1 < rows.count && before(rows[index + 1], value) {
+    low = index + 1
+    high = rows.count
+    while low < high {
+      let mid = low + (high - low) / 2
+      if before(rows[mid], value) { low = mid + 1 } else { high = mid }
+    }
+    return low - 1
+  }
+  return index
+}

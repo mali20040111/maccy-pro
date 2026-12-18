@@ -14,11 +14,10 @@ struct PreviewItemView: View {
     let originalData = item.item.imageData
     guard let data = originalData ?? image.tiffRepresentation else { return }
     let fileExtension = originalData != nil ? item.item.imageFileExtension : "tiff"
+    let request = ExternalPreviewRequests.shared.open(data, fileExtension: fileExtension) { NSWorkspace.shared.open($0) }
     Task {
       do {
-        let url = try await ExternalPreviewFiles.shared.write(data, fileExtension: fileExtension)
-        let opened = NSWorkspace.shared.open(url)
-        await ExternalPreviewFiles.shared.finishHandoff(url, opened: opened)
+        guard let opened = try await request.value else { return } // The user cleared history or quit.
         guard opened else {
           throw NSError(
             domain: NSCocoaErrorDomain,

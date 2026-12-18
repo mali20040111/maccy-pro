@@ -54,6 +54,48 @@ extension SharedStateTests {
       #expect(copies.count == 1)
     }
 
+    @Test("Polling records each observed generation during a TIFF burst using only the test pasteboard")
+    func capturedBurstRecordsEveryPoll() throws {
+      try #require(pasteboard.name != NSPasteboard.Name.general)
+      let tiff = try #require(image.tiffRepresentation)
+      Defaults[.enabledPasteboardTypes] = [.tiff, .png, .string]
+      Defaults[.ignoredApps] = []
+      Defaults[.ignoredPasteboardTypes] = []
+      var expected = [Int]()
+      var observed = [Int]()
+      clipboard.onNewCopyWithGeneration { _, generation in observed.append(generation) }
+      for i in 0..<9 {
+        let type: NSPasteboard.PasteboardType = i.isMultiple(of: 2) ? .tiff : .string
+        pasteboard.declareTypes([type], owner: nil)
+        if type == .tiff {
+          #expect(pasteboard.setData(tiff, forType: type))
+        } else {
+          #expect(pasteboard.setString("synthetic-copy-\(i)", forType: type))
+        }
+        expected.append(pasteboard.changeCount)
+        clipboard.checkForChangesInPasteboard()
+      }
+      #expect(observed == expected)
+    }
+
+    @Test("Clear-on-quit cannot repopulate history from a late polling callback")
+    func closedClipboardRejectsNewCopies() throws {
+      let service = Clipboard()
+      let board = service.pasteboard
+      try #require(board.name != NSPasteboard.Name.general)
+      var received = 0
+      service.onNewCopyWithGeneration { _, _ in received += 1 }
+      service.stopForTermination()
+      let before = service.changeCount
+      board.declareTypes([.string], owner: nil)
+      #expect(board.setString("late synthetic copy", forType: .string))
+      #expect(board.changeCount != before)
+      service.restart() // A settings callback may arrive during deferred termination.
+      service.checkForChangesInPasteboard()
+      #expect(service.changeCount == before)
+      #expect(received == 0)
+    }
+
     @Test("Ignore string with only spaces")
     func ignoreStringWithOnlySpaces() async throws {
       let copies = try await waitForCopies(expectingCopy: false, after: {

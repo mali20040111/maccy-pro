@@ -109,18 +109,22 @@ class HistoryItem {
 
   @MainActor
   func generateTitle() -> String {
+    generateTitle(recognize: Self.recognizeText)
+  }
+
+  @MainActor
+  func generateTitle(recognize: @escaping @Sendable (Data?, URL?) async -> String?) -> String {
     let pasteboardImageData = contentData(Self.imageTypes)
     let universalClipboardImageURL = universalClipboardImage ? fileURLs.first : nil
     guard pasteboardImageData == nil && universalClipboardImageURL == nil else {
       ocrTask?.cancel()
       ocrTask = Task { [weak self] in
-        if let recognizedText = await Self.recognizeText(
-          imageData: pasteboardImageData,
-          fileURL: universalClipboardImageURL
-        ), !Task.isCancelled, let self {
-          self.title = recognizedText
-        }
-        self?.ocrTask = nil
+        guard !Task.isCancelled else { return }
+        let recognizedText = await recognize(pasteboardImageData, universalClipboardImageURL)
+        // A superseded task must not clear the handle of its replacement.
+        guard !Task.isCancelled, let self else { return }
+        if let recognizedText { self.title = recognizedText }
+        self.ocrTask = nil
       }
       return ""
     }

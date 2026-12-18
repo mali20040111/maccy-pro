@@ -25,17 +25,32 @@ struct PasteDestination {
 
   var isCurrent: Bool {
     guard isFrontmost else { return false }
-    if let window, AXIsProcessTrusted(), let currentWindow = Self.focusedWindow(of: application) {
-      return CFEqual(window, currentWindow)
-    }
-    return true
+    return matchesRecordedWindow
+  }
+
+  // No captured AX window means an app-only target. Once captured, a timeout or
+  // permission loss must not silently downgrade the window fence.
+  static func matchesWindow(_ recorded: AXUIElement?, current: () -> AXUIElement?) -> Bool {
+    guard let recorded else { return true }
+    guard let current = current() else { return false }
+    return CFEqual(recorded, current)
+  }
+
+  private var matchesRecordedWindow: Bool {
+    Self.matchesWindow(window) { Self.focusedWindow(of: application) }
+  }
+
+  var mayRestoreFocus: Bool {
+    guard !application.isTerminated, let front = NSWorkspace.shared.frontmostApplication,
+          front == application || front == .current else { return false }
+    return matchesRecordedWindow
   }
 
   func restoreFocusIfNeeded() {
-    guard !application.isTerminated else { return }
-    if NSWorkspace.shared.frontmostApplication != application {
+    guard !application.isTerminated, let front = NSWorkspace.shared.frontmostApplication else { return }
+    if front == .current {
       application.activate()
-    } else if NSApp.isActive {
+    } else if front == application && NSApp.isActive {
       NSApp.hide(nil)
     }
   }
@@ -65,6 +80,7 @@ enum AutomaticPaste {
     currentGeneration: @MainActor () -> Int,
     isTargetCurrent: @MainActor () -> Bool,
     isTargetFrontmost: @MainActor () -> Bool = { true },
+    mayActivateTarget: @MainActor () -> Bool = { true },
     activateTarget: @MainActor () -> Void = {},
     copy: @MainActor (Item) -> Int,
     send: @MainActor () -> Void,
@@ -77,6 +93,7 @@ enum AutomaticPaste {
     }
 
     do {
+      guard !items.isEmpty, !Task.isCancelled, currentGeneration() == expected, mayActivateTarget() else { return }
       activateTarget()
       // Wait briefly for panel dismissal & target activation to settle (up to 240ms in 30ms steps).
       for _ in 0..<8 {

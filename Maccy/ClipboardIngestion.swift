@@ -20,10 +20,10 @@ nonisolated struct ClipboardCapture: Sendable {
   }
 
   func normalized() -> Self {
-    guard needsEncoding else { return self }
+    guard !Task.isCancelled, needsEncoding else { return self }
     var output = self
     output.flavors = flavors.map { flavor in
-      guard flavor.type == NSPasteboard.PasteboardType.tiff.rawValue,
+      guard !Task.isCancelled, flavor.type == NSPasteboard.PasteboardType.tiff.rawValue,
             let bytes = flavor.data,
             let png = autoreleasepool(invoking: { NSImage.pngData(from: bytes) }),
             png.count < bytes.count else {
@@ -35,49 +35,59 @@ nonisolated struct ClipboardCapture: Sendable {
   }
 }
 
-/// Serializes clipboard ingestion so off-main-thread TIFF encoding never blocks UI
-/// and never reorders rapidly copied items.
+/// Re-encoding is an optional storage optimization, never a condition for observing the pasteboard.
+/// At most one conversion is in flight. Under pressure, publish the already captured TIFF as-is
+/// before the newer sample; do not stall polling, build a queue of large buffers, or reorder items.
 @MainActor
 final class ClipboardIngestion {
   typealias Completion = @MainActor (ClipboardCapture) -> Void
+  typealias Encoder = @Sendable (ClipboardCapture) -> ClipboardCapture
+  private let encode: Encoder
+  private var worker: Task<ClipboardCapture, Never>?
+  private(set) var encodingTask: Task<Void, Never>?
+  private var pending: (snapshot: ClipboardCapture, deliver: Completion)?
 
-  private var epoch: UInt = 0
-  private var pending: [(ClipboardCapture, Completion)] = []
-  private var encoding = false
-
-  // Backpressure before sampling a new generation rather than dropping or reordering captured ones.
-  var canPoll: Bool { pending.count < 3 }
+  init(encode: @escaping Encoder = { $0.normalized() }) {
+    self.encode = encode
+  }
 
   func submit(_ snapshot: ClipboardCapture, completion: @escaping Completion) {
-    if encoding {
-      pending.append((snapshot, completion))
-    } else {
-      start(snapshot, completion: completion)
+    if encodingTask != nil {
+      if let previous = pending {
+        discardPending()
+        previous.deliver(previous.snapshot)
+      }
+      completion(snapshot)
+      return
     }
-  }
-
-  func discardPending() {
-    epoch &+= 1
-    pending.removeAll()
-  }
-
-  private func start(_ snapshot: ClipboardCapture, completion: @escaping Completion) {
     guard snapshot.needsEncoding else {
       completion(snapshot)
       return
     }
-    encoding = true
-    let started = epoch
-    Task {
-      let result = await Task.detached(priority: .utility) { snapshot.normalized() }.value
-      if started == epoch {
-        completion(result)
+    pending = (snapshot, completion)
+    encodingTask = Task {
+      // A same-turn burst can supersede this work before its first instruction. Do not
+      // start ImageIO in that case. Already-running ImageIO calls are not interruptible.
+      guard pending != nil else {
+        encodingTask = nil
+        return
       }
-      encoding = false
-      while !encoding && !pending.isEmpty {
-        let (next, deliver) = pending.removeFirst()
-        start(next, completion: deliver)
+      let worker = Task.detached(priority: .utility) { [encode] in
+        Task.isCancelled ? snapshot : encode(snapshot)
       }
+      self.worker = worker
+      let result = await worker.value
+      self.worker = nil
+      // The original may already have been delivered, or invalidated by a history clear.
+      let deliver = pending?.deliver
+      pending = nil
+      encodingTask = nil
+      deliver?(result)
     }
+  }
+
+  func discardPending() {
+    pending = nil
+    worker?.cancel()
   }
 }

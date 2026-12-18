@@ -21,7 +21,7 @@ struct Select: AppIntent, CustomIntentMigratedAppIntent {
       let item = try AppState.shared.history.itemForIntent(number: number)
 
       let value = item.title
-      AppState.shared.history.select(item, flags: .currentModifierFlags)
+      AppState.shared.history.select(item, flags: .currentModifierFlags, origin: .intent)
 
       return value
     }

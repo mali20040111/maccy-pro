@@ -6,6 +6,7 @@ import SwiftUI
 class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   var isPresented: Bool = false
   var statusBarButton: NSStatusBarButton?
+  private(set) var presentationID: UUID?
   private(set) var pasteDestination: PasteDestination?
   let onClose: () -> Void
 
@@ -87,6 +88,16 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
   }
 
   func open(at popupPosition: PopupPosition = Defaults[.popupPosition]) {
+    presentationID = UUID()
+    #if DEBUG
+    if AppDelegate.isTesting && History.isRunningUnitTests {
+      alphaValue = 0
+      ignoresMouseEvents = true
+      orderBack(nil)
+      isPresented = true
+      return
+    }
+    #endif
     pasteDestination = PasteDestination.capture()
 
     let savedSize = Defaults[.windowSize]
@@ -152,6 +163,7 @@ class FloatingPanel<Content: View>: NSPanel, NSWindowDelegate {
     appState.navigator.hoverSelectionWhileKeyboardNavigating = nil
     appState.history.releasePreviewCaches()
     isPresented = false
+    presentationID = nil
     pasteDestination = nil
     statusBarButton?.isHighlighted = false
     onClose()

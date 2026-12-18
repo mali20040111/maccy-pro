@@ -38,6 +38,12 @@ class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationWillFinishLaunching(_ notification: Notification) { // swiftlint:disable:this function_body_length
     #if DEBUG
+    if Self.isTesting && History.isRunningUnitTests {
+      UserDefaults.standard.removePersistentDomain(forName: Defaults.Keys.testingSuiteName)
+      AppState.shared.appDelegate = self
+      Clipboard.shared.onNewCopyWithGeneration { History.shared.add($0, changeCount: $1) }
+      return
+    }
     if Self.isTesting {
       SPUUpdater(hostBundle: Bundle.main,
                  applicationBundle: Bundle.main,
@@ -108,6 +114,14 @@ class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationDidFinishLaunching(_ aNotification: Notification) {
+    #if DEBUG
+    if Self.isTesting && History.isRunningUnitTests {
+      // Unit tests exercise the real panel state, but never a visible menu item,
+      // user's keyboard shortcuts, preferences migrations, or the foreground app.
+      panel = FloatingPanel(contentRect: NSRect(origin: .zero, size: Defaults[.windowSize]), onClose: {}, view: { ContentView() })
+      return
+    }
+    #endif
     migrateUserDefaults()
     disableUnusedGlobalHotkeys()
 
@@ -130,14 +144,26 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     return true
   }
 
-  func applicationWillTerminate(_ notification: Notification) {
-    if !isRestarting && Defaults[.clearOnQuit] {
-      do {
-        try AppState.shared.history.clear()
-      } catch {
-        AppState.shared.history.logger.error("Could not clear clipboard history on quit")
-      }
+  private var clearingOnQuit = false
+
+  func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+    guard !isRestarting, Defaults[.clearOnQuit] else { return .terminateNow }
+    guard !clearingOnQuit else { return .terminateLater }
+    clearingOnQuit = true
+    Clipboard.shared.stopForTermination()
+    let cleanup: Task<Void, Never>
+    do {
+      cleanup = try AppState.shared.history.clear(terminating: true)
+    } catch {
+      AppState.shared.history.logger.error("Could not clear clipboard history on quit")
+      cleanup = ExternalPreviewRequests.shared.clear(terminating: true)
     }
+    Task {
+      // Wait only for local managed-file cleanup, never for an external viewer to respond.
+      await cleanup.value
+      sender.reply(toApplicationShouldTerminate: true)
+    }
+    return .terminateLater
   }
 
   private func ensureMigration(key: String, _ action: () -> Void) {

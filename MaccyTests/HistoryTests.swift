@@ -512,6 +512,43 @@ extension SharedStateTests {
       try assertStorageCounts(items: 1, contents: 1)
     }
 
+    @Test("Batch deletion rolls back on save failure and commits once without dropping unrelated pins or rows")
+    func batchDeletionIsAtomic() throws {
+      struct SaveFailure: Error {}
+      let a = history.add(historyItem("one"), changeCount: 701)
+      let b = history.add(historyItem("two"), changeCount: 702)
+      let keep = history.add(historyItem("keep"), changeCount: 703)
+      history.togglePin(a)
+      history.togglePin(keep)
+      try Storage.shared.context.save()
+      let state = AppState.shared
+      state.navigator.select(item: a)
+      state.navigator.addToSelection(item: b, shouldScroll: false)
+      let beforeSelection = state.navigator.selection.items
+      let beforeRows = history.items.toArray()
+      let beforePins = Defaults[.pinOrder]
+      let stack = PasteStack(items: [a, b], modifierFlags: [])
+      history.pasteStack = stack
+      #expect(throws: SaveFailure.self) { try history.deleteBatch([a, b]) { _ in throw SaveFailure() } }
+      try assertStorageCounts(items: 3, contents: 3)
+      #expect(history.items.toArray() == beforeRows)
+      #expect(state.navigator.selection.items == beforeSelection)
+      #expect(Defaults[.pinOrder] == beforePins)
+      #expect(history.pasteStack === stack)
+      var saves = 0
+      try history.deleteBatch([a, b, a]) { context in saves += 1; try context.save() }
+      #expect(saves == 1)
+      try assertStorageCounts(items: 1, contents: 1)
+      #expect(history.items.toArray() == [keep])
+      #expect(state.navigator.leadHistoryItem == keep)
+      #expect(state.navigator.selection.items == [keep])
+      let keptPin = try #require(keep.item.pin)
+      #expect(Defaults[.pinOrder].pins == [keptPin])
+      #expect(history.pasteStack == nil)
+      #expect(throws: AppIntentError.self) { try history.deleteBatch([a, keep]) }
+      try assertStorageCounts(items: 1, contents: 1)
+    }
+
     @Test("Cleaning up orphaned contents")
     func cleaningUpOrphanedContents() throws {
       let live = history.add(historyItem("live"))

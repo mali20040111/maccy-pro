@@ -32,7 +32,7 @@ struct HistoryItemView: View {
 
   private func performActivate() {
     let flags = NSEvent.ModifierFlags.currentModifierFlags
-    Task {
+    appState.popup.afterPickerEvent {
       appState.history.select(item, flags: flags)
     }
   }

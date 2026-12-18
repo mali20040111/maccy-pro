@@ -71,7 +71,7 @@ class AppState: Sendable {
         navigator.isManualMultiSelect = false
         if modifierFlags.contains(.command) {
           let stackFlags = modifierFlags.subtracting(.command)
-          history.startPasteStack(selection: &navigator.selection, flags: stackFlags)
+          history.startPasteStack(items: selectedItems, flags: stackFlags)
         } else {
           history.pasteAllSequentially(items: selectedItems)
         }
@@ -109,14 +109,13 @@ class AppState: Sendable {
 
   @MainActor
   func deleteSelection() {
-    guard let leadItem = navigator.leadHistoryItem else { return }
-    let nextUnselectedItem = history.nearestVisible(to: leadItem) { !$0.isSelected }
-
-    withTransaction(Transaction()) {
-      navigator.selection.forEach { _, item in
-        history.delete(item)
+    guard navigator.leadHistoryItem != nil else { return }
+    do {
+      try withTransaction(Transaction()) {
+        try history.deleteBatch(navigator.selection.items)
       }
-      navigator.select(item: nextUnselectedItem)
+    } catch {
+      history.logger.error("Could not delete selected clipboard history")
     }
   }
 
