@@ -49,11 +49,10 @@ class HistoryItemContent {
 
   func matches(_ other: HistoryItemContent) -> Bool {
     if type == other.type {
-      if let lhs = tiffIdentity, let rhs = other.tiffIdentity {
-        if lhs != rhs { return false }
-        // Both PNGs have the same verified original. TIFF hints still require exact bytes.
-        if type == NSPasteboard.PasteboardType.png.rawValue { return true }
-      }
+      // Source metadata must not split byte-identical stored PNGs from different encoders/sources.
+      // Only raw TIFF hints can rule out equality here; the actual bytes still decide.
+      if type == NSPasteboard.PasteboardType.tiff.rawValue,
+         let lhs = tiffIdentity, let rhs = other.tiffIdentity, lhs != rhs { return false }
       return value?.count == other.value?.count && value == other.value
     }
 

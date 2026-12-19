@@ -275,7 +275,7 @@ private enum PreTIFFIdentityStore {
 extension SharedStateTests {
   @MainActor
   struct TIFFSourceIdentityTests {
-    @Test("Reject different original bytes, even if both cheap filters or converted PNG bytes coincide")
+    @Test("Byte-identical PNGs still match; matching a raw TIFF requires its entire source digest")
     func exactSourceOnly() throws {
       let tiff = NSPasteboard.PasteboardType.tiff.rawValue
       let png = NSPasteboard.PasteboardType.png.rawValue
@@ -290,8 +290,11 @@ extension SharedStateTests {
       let raw = HistoryItemContent(type: tiff, value: original)
       #expect(raw.matches(primary))
       #expect(!raw.matches(other))
-      #expect(!primary.matches(other))
-      raw.replacePayload(type: tiff, value: altered) // neither the cached digest nor source proof may survive a payload edit
+      #expect(primary.matches(other)) // distinct TIFF sources, but the actual stored PNG bytes are identical.
+      let sameSizePNG = HistoryItemContent(type: png, value: Data([1, 3]))
+      #expect(!primary.matches(sameSizePNG))
+      // Neither the cached digest nor source proof may survive a payload edit.
+      raw.replacePayload(type: tiff, value: altered)
       #expect(!raw.matches(primary))
       #expect(raw.matches(other))
       let wrapped = HistoryItem(contents: [raw, .init(type: NSPasteboard.PasteboardType.string.rawValue,
