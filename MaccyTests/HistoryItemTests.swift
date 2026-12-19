@@ -1,4 +1,5 @@
 import AppKit
+import SwiftData
 import Testing
 import Defaults
 @testable import Maccy
@@ -240,6 +241,116 @@ extension SharedStateTests {
       item.title = item.generateTitle()
 
       return item
+    }
+  }
+}
+
+// Frozen pre-provenance persistent model. Keep the original entity/property names so SwiftData
+// must migrate a real SQLite store rather than exercising a fresh in-memory schema.
+private enum PreTIFFIdentityStore {
+  @Model final class HistoryItem {
+    var application: String?
+    var firstCopiedAt: Date = Date.now
+    var lastCopiedAt: Date = Date.now
+    var numberOfCopies: Int = 1
+    var pin: String?
+    var title = ""
+    @Relationship(deleteRule: .cascade, inverse: \HistoryItemContent.item)
+    var contents: [HistoryItemContent] = []
+    init() {}
+  }
+
+  @Model final class HistoryItemContent {
+    var type: String = ""
+    var value: Data?
+    var pasteboardIndex: Int?
+    @Relationship var item: HistoryItem?
+    init(type: String, value: Data) {
+      self.type = type
+      self.value = value
+    }
+  }
+}
+
+extension SharedStateTests {
+  @MainActor
+  struct TIFFSourceIdentityTests {
+    @Test("Reject different original bytes, even if both cheap filters or converted PNG bytes coincide")
+    func exactSourceOnly() throws {
+      let tiff = NSPasteboard.PasteboardType.tiff.rawValue
+      let png = NSPasteboard.PasteboardType.png.rawValue
+      let original = Data(repeating: 14, count: 1024)
+      var altered = original
+      altered[111] = 99 // outside all sampled ranges; models even different invisible TIFF metadata
+      #expect(TIFFSourceIdentity.hint(altered) == TIFFSourceIdentity.hint(original))
+      let primary = HistoryItemContent(type: png, value: Data([1, 2]),
+                                       convertedTIFFSource: TIFFSourceIdentity.make(original))
+      let other = HistoryItemContent(type: png, value: Data([1, 2]),
+                                     convertedTIFFSource: TIFFSourceIdentity.make(altered))
+      let raw = HistoryItemContent(type: tiff, value: original)
+      #expect(raw.matches(primary))
+      #expect(!raw.matches(other))
+      #expect(!primary.matches(other))
+      raw.replacePayload(type: tiff, value: altered) // neither the cached digest nor source proof may survive a payload edit
+      #expect(!raw.matches(primary))
+      #expect(raw.matches(other))
+      let wrapped = HistoryItem(contents: [raw, .init(type: NSPasteboard.PasteboardType.string.rawValue,
+                                                      value: Data("separate caption".utf8))])
+      #expect(!HistoryItem(contents: [other]).supersedes(wrapped))
+      primary.replacePayload(type: png, value: Data([3, 4]))
+      #expect(primary.convertedTIFFSource == nil)
+    }
+
+    @Test("Pre-provenance SQLite migrates without guessing and retains verified sources across reopen")
+    func migratesAndReopensWithExactSource() throws {
+      let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      defer { try? FileManager.default.removeItem(at: root) }
+      let url = root.appending(path: "Store.sqlite")
+      let pngType = NSPasteboard.PasteboardType.png.rawValue, tiffType = NSPasteboard.PasteboardType.tiff.rawValue
+      let tiff = Data(repeating: 127, count: 111)
+      let png = Data([12, 13, 14])
+      do {
+        let old = try ModelContainer(for: PreTIFFIdentityStore.HistoryItem.self,
+                                     configurations: ModelConfiguration(url: url))
+        let item = PreTIFFIdentityStore.HistoryItem()
+        item.title = "synthetic saved row"
+        item.contents = [.init(type: pngType, value: png)]
+        old.mainContext.insert(item)
+        let raw = PreTIFFIdentityStore.HistoryItem()
+        raw.title = "legacy raw"
+        raw.contents = [.init(type: tiffType, value: tiff)]
+        old.mainContext.insert(raw)
+        try old.mainContext.save()
+      }
+      func open() throws -> ModelContainer {
+        try ModelContainer(for: HistoryItem.self, configurations: ModelConfiguration(url: url))
+      }
+      do {
+        let migrated = try open()
+        let rows = try migrated.mainContext.fetch(FetchDescriptor<HistoryItem>())
+        let item = try #require(rows.first { $0.title == "synthetic saved row" })
+        let legacyRaw = try #require(rows.first { $0.title == "legacy raw" })
+        let saved = try #require(item.contents.first)
+        #expect(item.title == "synthetic saved row")
+        #expect(saved.value == png)
+        #expect(saved.convertedTIFFSource == nil)
+        #expect(!saved.matches(.init(type: tiffType, value: tiff)))
+        let newlyConverted = HistoryItem(contents: [
+          .init(type: pngType, value: png, convertedTIFFSource: TIFFSourceIdentity.make(tiff))
+        ])
+        #expect(legacyRaw.supersedes(newlyConverted))
+        #expect(item.supersedes(newlyConverted))
+        item.retainConvertedTIFFSources(from: newlyConverted)
+        try migrated.mainContext.save()
+      }
+      let reopened = try open()
+      let rows = try reopened.mainContext.fetch(FetchDescriptor<HistoryItem>())
+      #expect(rows.count == 2)
+      let row = try #require(rows.first { $0.title == "synthetic saved row" })
+      #expect(row.supersedes(HistoryItem(contents: [.init(type: tiffType, value: tiff)])))
+      #expect(row.contents.map(\.type) == [pngType])
+      #expect(row.imageData == png) // identity is internal, not an extra paste/export flavor
     }
   }
 }

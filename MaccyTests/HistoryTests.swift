@@ -715,7 +715,8 @@ extension SharedStateTests {
 
       AppState.shared.navigator.select(item: edited)
       edited.item.title = "plain note"
-      edited.item.contents[0].value = "plain note".data(using: .utf8)
+      edited.item.contents[0].replacePayload(type: NSPasteboard.PasteboardType.string.rawValue,
+                                             value: "plain note".data(using: .utf8))
       edited.refreshAfterEdit()
       history.refreshAfterEdit()
 

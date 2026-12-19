@@ -96,15 +96,21 @@ class HistoryItem {
       return false
     }
     for content in item.contents where !Self.transientTypes.contains(content.type) {
-      let targetCount = content.value?.count
-      let matched = contents.contains { existing in
-        existing.type == content.type
-          && existing.value?.count == targetCount
-          && existing.value == content.value
-      }
-      if !matched { return false }
+      if !contents.contains(where: { $0.matches(content) }) { return false }
     }
     return true
+  }
+
+  // A legacy/native PNG may have matched byte-for-byte before the incoming copy was
+  // discarded. Preserve only provenance proven by an actual conversion to those exact bytes.
+  func retainConvertedTIFFSources(from incoming: HistoryItem) {
+    for content in incoming.contents where content.convertedTIFFSource != nil {
+      if let existing = contents.first(where: {
+        $0.type == NSPasteboard.PasteboardType.png.rawValue && $0.convertedTIFFSource == nil && $0.matches(content)
+      }) {
+        existing.convertedTIFFSource = content.convertedTIFFSource
+      }
+    }
   }
 
   @MainActor

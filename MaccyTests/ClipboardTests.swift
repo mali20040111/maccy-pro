@@ -78,6 +78,54 @@ extension SharedStateTests {
       #expect(observed == expected)
     }
 
+    @Test("The same TIFF counts twice in one row across idle and busy encoders", arguments: [true, false])
+    func repeatedTIFFAcrossEncoderStates(rawFirst: Bool) async throws {
+      let history = History.shared
+      try #require(AppDelegate.isTesting && History.isRunningUnitTests)
+      try #require(Clipboard.shared.pasteboard.name != NSPasteboard.Name.general)
+      try history.clearAll()
+      defer { try? history.clearAll() }
+      Defaults[.enabledPasteboardTypes] = [.tiff, .png, .string]
+      Defaults[.ignoredApps] = []
+      Defaults[.ignoredPasteboardTypes] = []
+      let rep = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 96, pixelsHigh: 96,
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .calibratedRGB, bytesPerRow: 0, bitsPerPixel: 0))
+      let tiff = try #require(rep.tiffRepresentation(using: .none, factor: 0))
+      var observed = [String]()
+      func capture(raw: Bool) async throws {
+        let service = Clipboard()
+        let board = service.pasteboard
+        try #require(board.name != NSPasteboard.Name.general)
+        service.onNewCopyWithGeneration { item, generation in
+          observed.append(contentsOf: item.contents.map(\.type))
+          history.add(item, changeCount: generation)
+        }
+        let start = observed.count
+        board.declareTypes([.tiff], owner: nil)
+        #expect(board.setData(tiff, forType: .tiff))
+        service.checkForChangesInPasteboard()
+        if raw {
+          board.declareTypes([.string], owner: nil)
+          #expect(board.setString("synthetic interleaving text", forType: .string))
+          service.checkForChangesInPasteboard()
+          #expect(Array(observed.dropFirst(start)) == [NSPasteboard.PasteboardType.tiff.rawValue,
+                                                       NSPasteboard.PasteboardType.string.rawValue])
+        } else {
+          let deadline = ContinuousClock.now + .seconds(4)
+          while observed.count == start && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+          }
+          #expect(Array(observed.dropFirst(start)) == [NSPasteboard.PasteboardType.png.rawValue])
+        }
+      }
+      try await capture(raw: rawFirst)
+      try await history.load()
+      try await capture(raw: !rawFirst)
+      #expect(history.totalCount == 2)
+      #expect(history.unpinnedItems.filter(\.item.hasImage).map(\.item.numberOfCopies) == [2])
+    }
+
     @Test("Clear-on-quit cannot repopulate history from a late polling callback")
     func closedClipboardRejectsNewCopies() throws {
       let service = Clipboard()

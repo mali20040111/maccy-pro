@@ -118,8 +118,7 @@ class Storage {
       } else if let tiffData = content.value,
                 let pngData = NSImage.pngData(from: tiffData),
                 pngData.count < tiffData.count {
-        content.type = pngType
-        content.value = pngData
+        content.replacePayload(type: pngType, value: pngData, convertedTIFFSource: TIFFSourceIdentity.make(tiffData))
         converted += 1
       }
     }

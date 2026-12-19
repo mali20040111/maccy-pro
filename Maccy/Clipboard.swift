@@ -308,7 +308,8 @@ class Clipboard {
       HistoryItemContent(
         type: flavor.type,
         value: flavor.data,
-        pasteboardIndex: flavor.type == NSPasteboard.PasteboardType.fileURL.rawValue ? flavor.sourceIndex : nil
+        pasteboardIndex: flavor.type == NSPasteboard.PasteboardType.fileURL.rawValue ? flavor.sourceIndex : nil,
+        convertedTIFFSource: flavor.convertedTIFFSource
       )
     }
     let historyItem = HistoryItem(contents: contents)

@@ -7,6 +7,7 @@ nonisolated struct ClipboardCapture: Sendable {
     let type: String
     let data: Data?
     let sourceIndex: Int
+    var convertedTIFFSource: Data?
   }
 
   var flavors: [Flavor]
@@ -26,10 +27,11 @@ nonisolated struct ClipboardCapture: Sendable {
       guard !Task.isCancelled, flavor.type == NSPasteboard.PasteboardType.tiff.rawValue,
             let bytes = flavor.data,
             let png = autoreleasepool(invoking: { NSImage.pngData(from: bytes) }),
-            png.count < bytes.count else {
+            png.count < bytes.count, !Task.isCancelled else {
         return flavor
       }
-      return Flavor(type: NSPasteboard.PasteboardType.png.rawValue, data: png, sourceIndex: flavor.sourceIndex)
+      return Flavor(type: NSPasteboard.PasteboardType.png.rawValue, data: png, sourceIndex: flavor.sourceIndex,
+                    convertedTIFFSource: TIFFSourceIdentity.make(bytes))
     }
     return output
   }

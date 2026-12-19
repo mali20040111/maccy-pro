@@ -635,6 +635,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   @MainActor
   private func transferContents(from existingItem: HistoryItem, to newItem: HistoryItem) {
+    existingItem.retainConvertedTIFFSources(from: newItem)
     deleteContents(of: newItem)
     newItem.contents = existingItem.contents
     existingItem.contents = []
