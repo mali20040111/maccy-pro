@@ -55,7 +55,9 @@ Download `Maccy.dmg` (or `Maccy.app.zip`) from the [GitHub Releases](https://git
 ./scripts/build-and-install.sh
 ```
 
-The script compiles the `Release` configuration, deep-signs the bundle (automatically using a local `"Maccy Local Dev"` certificate in Keychain if present, or ad-hoc `-` signing otherwise), replaces `/Applications/Maccy.app`, and launches it.
+The script compiles Release, deep-signs it with the local `Maccy Local Dev` certificate when available (otherwise ad hoc), and verifies a staged copy on the installation volume before stopping the installed process. It atomically exchanges the two apps, checks the exact installed process finished launching and stayed alive briefly, then removes only its verified backup/build artifacts. An existing certificate-signed installation must accept the new signature. If the candidate fails to launch, it restores the previous bundle and its prior running state; the built candidate is retained. It does not invoke Maccy’s “clear on quit” command.
+
+Run `./scripts/test-install.sh` for signed temporary-bundle regression checks without installing Maccy. See [installation and recovery](docs/installation-recovery.md) for failure and recovery limits.
 
 ### Run Unit Tests
 

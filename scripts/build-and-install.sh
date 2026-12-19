@@ -44,23 +44,11 @@ fi
 echo "==> Deep-signing bundle (including Sparkle.framework) with identity: ${SIGN_ID}"
 codesign --force --deep --sign "${SIGN_ID}" "${APP_SRC}"
 
-echo "==> Stopping running Maccy..."
-osascript -e 'tell application "Maccy" to quit' 2>/dev/null || true
-sleep 1
-pkill -x Maccy 2>/dev/null || true
-sleep 0.5
-
-echo "==> Installing to ${APP_DST}..."
-rm -rf "${APP_DST}"
-ditto "${APP_SRC}" "${APP_DST}"
-
-LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
-if [[ -x "${LSREG}" ]]; then
-  "${LSREG}" -u "${APP_SRC}" >/dev/null 2>&1 || true
-  "${LSREG}" -f "${APP_DST}" >/dev/null 2>&1 || true
-fi
-rm -rf "${APP_SRC}"
-
-echo "==> Launching Maccy..."
-open -a "${APP_DST}"
-echo "✅ Done! Maccy installed and launched."
+# Build before touching the installed copy. The installer stages and verifies the
+# new signed bundle alongside the destination, then exchanges the two atomically.
+INSTALLER="$(mktemp -d "${TMPDIR:-/tmp}/maccy-installer.XXXXXXXX")"
+trap '/bin/rm -f "$INSTALLER/install-maccy"; /bin/rmdir "$INSTALLER" || true' EXIT
+/usr/bin/xcrun swiftc -parse-as-library \
+  "${REPO_ROOT}/scripts/MaccyInstallTransaction.swift" \
+  "${REPO_ROOT}/scripts/InstallMaccy.swift" -o "${INSTALLER}/install-maccy"
+"${INSTALLER}/install-maccy" "${APP_SRC}"
