@@ -549,6 +549,103 @@ extension SharedStateTests {
       try assertStorageCounts(items: 1, contents: 1)
     }
 
+    @Test("Deleting a reloaded queued row prevents any later write, including in-flight staging",
+          arguments: [false, true])
+    func deleteReloadedQueuedRow(whileStaging: Bool) async throws {
+      struct SaveFailure: Error {}
+      let board = Clipboard.shared.pasteboard
+      try #require(AppDelegate.isTesting && History.isRunningUnitTests && board.name != .general)
+      let first = history.add(historyItem("queue first"))
+      let second = history.add(historyItem("queue second"))
+      history.startPasteStack(items: [first, second], flags: [])
+      defer { history.interruptPasteStack() }
+      let stack = try #require(history.pasteStack)
+      let generation = board.changeCount
+      Defaults[.sortBy] = .numberOfCopies
+      try await history.load()
+      let reloaded = try #require(history.unpinnedItems.first { $0.item.persistentModelID == second.item.persistentModelID })
+      #expect(reloaded.id != second.id)
+      #expect(history.pasteStack === stack)
+      if whileStaging {
+        history.handlePasteStack()
+        try #require(stack.isStagingNext)
+      }
+      #expect(throws: SaveFailure.self) { try history.deleteBatch([reloaded]) { _ in throw SaveFailure() } }
+      #expect(history.pasteStack === stack)
+      try history.deleteBatch([reloaded])
+      #expect(history.pasteStack == nil)
+      if !whileStaging { history.handlePasteStack() }
+      try await Task.sleep(for: .milliseconds(250))
+      #expect(board.changeCount == generation)
+      #expect(board.string(forType: .string) == "queue first")
+      try assertStorageCounts(items: 1, contents: 1)
+    }
+
+    @Test("Recopying either the lead or another selection preserves the batch-delete action",
+          arguments: [false, true])
+    func recopyThenDeleteSelection(recopyLead: Bool) throws {
+      let first = history.add(historyItem("selected A"))
+      let second = history.add(historyItem("selected B"))
+      let keep = history.add(historyItem("unselected"))
+      let nav = AppState.shared.navigator
+      nav.select(item: first)
+      nav.addToSelection(item: second)
+      let old = recopyLead ? second : first
+      let new = history.add(historyItem(old.title))
+      #expect(new.id != old.id)
+      #expect(nav.selection.items == (recopyLead ? [first, new] : [new, second]))
+      #expect(nav.leadHistoryItem == (recopyLead ? new : second))
+      AppState.shared.deleteSelection()
+      #expect(history.items.toArray() == [keep])
+      #expect(nav.selection.items == [keep])
+      try assertStorageCounts(items: 1, contents: 1)
+    }
+
+    @Test("Evicting, replacing, or clearing the pending row cannot publish it after staging begins",
+          arguments: ["evict", "replace", "clear"])
+    func removePendingRowDuringStaging(action: String) async throws {
+      let board = Clipboard.shared.pasteboard
+      try #require(AppDelegate.isTesting && History.isRunningUnitTests && board.name != .general)
+      Defaults[.size] = 2
+      let pending = history.add(historyItem("pending"))
+      let staged = history.add(historyItem("staged"))
+      history.startPasteStack(items: [staged, pending], flags: [])
+      defer { history.interruptPasteStack() }
+      history.handlePasteStack()
+      try #require(history.pasteStack?.isStagingNext == true)
+      let before = board.changeCount
+      switch action {
+      case "evict": history.add(historyItem("third"))
+      case "replace": history.add(historyItem("pending"))
+      default: try history.clearAll()
+      }
+      let after = board.changeCount
+      #expect(history.pasteStack == nil)
+      if action != "clear" { #expect(after == before) }
+      try await Task.sleep(for: .milliseconds(250))
+      #expect(board.changeCount == after)
+      #expect(board.string(forType: .string) != "pending")
+    }
+
+    @Test("Deleting through a decorator from before reload spares an unrelated queue")
+    func deleteOldDecoratorPreservesOtherQueue() async throws {
+      let board = Clipboard.shared.pasteboard
+      try #require(AppDelegate.isTesting && History.isRunningUnitTests && board.name != .general)
+      let first = history.add(historyItem("queued A"))
+      let second = history.add(historyItem("queued B"))
+      let unrelated = history.add(historyItem("not queued"))
+      history.startPasteStack(items: [first, second], flags: [])
+      defer { history.interruptPasteStack() }
+      let stack = try #require(history.pasteStack)
+      try await history.load()
+      try history.deleteBatch([unrelated])
+      #expect(history.pasteStack === stack)
+      #expect(history.totalCount == 2)
+      history.handlePasteStack()
+      try await Task.sleep(for: .milliseconds(250))
+      #expect(board.string(forType: .string) == "queued B")
+    }
+
     @Test("Cleaning up orphaned contents")
     func cleaningUpOrphanedContents() throws {
       let live = history.add(historyItem("live"))

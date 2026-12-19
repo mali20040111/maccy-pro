@@ -48,6 +48,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
   var pasteStack: PasteStack?
   @ObservationIgnored private var sequentialPasteTask: Task<Void, Never>?
+  @ObservationIgnored private var sequentialPasteIDs = Set<PersistentIdentifier>()
   @ObservationIgnored private var suppressFilterSideEffects = false
   var hasNewExternalCopy: Bool = true
 
@@ -208,6 +209,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     allUnpinnedItems.removeSubrange(limit...)
     let excessIDs = Set(excess.map(\.id))
     let excessItems = Set(excess.map(\.item.persistentModelID))
+    invalidatePendingPastes(removing: excessItems)
 
     for item in excess {
       cleanup(item)
@@ -241,8 +243,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       // It was already inserted after creation in Clipboard.swift
     }
 
-    var replacedPinnedItem: HistoryItemDecorator?
+    var replacedDecorator: HistoryItemDecorator?
     if let existingHistoryItem = findSimilarItem(item) {
+      invalidatePendingPastes(removing: [existingHistoryItem.persistentModelID])
       if isModified(item) == nil, item.fileURLContents.isEmpty {
         transferContents(from: existingHistoryItem, to: item)
       }
@@ -257,9 +260,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       if let existingDecorator = firstStoredItem(where: { $0.item == existingHistoryItem }) {
         cleanup(existingDecorator)
         allUnpinnedItems.removeAll { $0 == existingDecorator }
-        if existingDecorator.isPinned {
-          replacedPinnedItem = existingDecorator
-        }
+        replacedDecorator = existingDecorator
       }
       deleteFromStorage(existingHistoryItem)
     } else {
@@ -277,8 +278,8 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let itemDecorator: HistoryItemDecorator
     if let pin = item.pin {
       itemDecorator = HistoryItemDecorator(item, shortcuts: KeyShortcut.create(character: pin))
-      if let replacedPinnedItem {
-        pinManager.replace(replacedPinnedItem, with: itemDecorator)
+      if let replacedDecorator {
+        pinManager.replace(replacedDecorator, with: itemDecorator)
       } else {
         pinManager.add(itemDecorator)
       }
@@ -287,6 +288,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       insertUnpinned(itemDecorator)
     }
 
+    if let replacedDecorator {
+      AppState.shared.navigator.replaceHistoryReference(replacedDecorator, with: itemDecorator)
+    }
     if !item.fromMaccy {
       hasNewExternalCopy = true
     }
@@ -417,8 +421,16 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     let fence = PasteFocusFence(destination)
+    sequentialPasteIDs = Set(items.map(\.item.persistentModelID))
     sequentialPasteTask = Task { @MainActor in
-      defer { fence.stop() }
+      defer {
+        fence.stop()
+        // A canceled run may finish after a newer one has already started.
+        if !Task.isCancelled {
+          sequentialPasteTask = nil
+          sequentialPasteIDs.removeAll()
+        }
+      }
       await AutomaticPaste.run(
         items: items,
         initialGeneration: initialGeneration,
@@ -504,6 +516,16 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   private func cancelSequentialPaste() {
     sequentialPasteTask?.cancel()
     sequentialPasteTask = nil
+    sequentialPasteIDs.removeAll()
+  }
+
+  private func manualQueueContains(_ ids: Set<PersistentIdentifier>) -> Bool {
+    pasteStack?.items.contains { ids.contains($0.item.persistentModelID) } == true
+  }
+
+  private func invalidatePendingPastes(removing ids: Set<PersistentIdentifier>) {
+    if !sequentialPasteIDs.isDisjoint(with: ids) { cancelSequentialPaste() }
+    if manualQueueContains(ids) { interruptPasteStack() }
   }
 
   // Clearing changes the list in place. Never open or dismiss a panel from this path.
@@ -546,16 +568,21 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     _ selection: [HistoryItemDecorator],
     saveDeletions: (ModelContext) throws -> Void = { try $0.save() }
   ) throws {
-    let ids = Set(selection.map(\.id))
-    guard !ids.isEmpty else { return }
-    let targets = allStoredItems.filter { ids.contains($0.id) }
-    guard targets.count == ids.count else { throw AppIntentError.notFound }
+    // Decorator UUIDs belong to one presentation. A reload can rebuild every row
+    // while a queue, menu, or editor still holds a decorator from the prior load.
+    let recordIDs = Set(selection.map(\.item.persistentModelID))
+    guard !recordIDs.isEmpty else { return }
+    let targets = allStoredItems.filter { recordIDs.contains($0.item.persistentModelID) }
+    guard targets.count == recordIDs.count else { throw AppIntentError.notFound }
+    let ids = Set(targets.map(\.id))
+    let invalidatesManualQueue = manualQueueContains(recordIDs)
     let models = Set(targets.map { ObjectIdentifier($0.item) })
     let remainingPins = allPinnedItems.filter { !ids.contains($0.id) }
     let state = AppState.shared
     let navigator = state.navigator
-    let remainingSelection = navigator.selection.items.filter { !ids.contains($0.id) }
-    let removedLead = navigator.leadHistoryItem.map { ids.contains($0.id) } ?? false
+    let remainingSelection = navigator.selection.items.filter { !recordIDs.contains($0.item.persistentModelID) }
+    let removedEditing = state.editingItem.map { recordIDs.contains($0.item.persistentModelID) } ?? false
+    let removedLead = navigator.leadHistoryItem.map { recordIDs.contains($0.item.persistentModelID) } ?? false
     let nextLead = removedLead ? (remainingSelection.last ?? navigator.leadHistoryItem.flatMap { lead in
       nearestVisible(to: lead) { !ids.contains($0.id) }
     }) : nil
@@ -572,14 +599,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     cancelSequentialPaste()
-    if pasteStack?.items.contains(where: { ids.contains($0.id) }) == true { interruptPasteStack() }
+    if invalidatesManualQueue { interruptPasteStack() }
     targets.forEach(cleanup)
     if remainingPins.count != allPinnedItems.count { pinManager.load(from: remainingPins) }
     allUnpinnedItems.removeAll { ids.contains($0.id) }
     filteredPinnedItems.removeAll { ids.contains($0.id) }
     filteredUnpinnedItems.removeAll { ids.contains($0.id) }
     sessionLog.remove { models.contains(ObjectIdentifier($0)) }
-    if let editing = state.editingItem, ids.contains(editing.id) { state.finishEditing() }
+    if removedEditing { state.finishEditing() }
     updateUnpinnedShortcuts()
     if removedLead {
       navigator.isManualMultiSelect = false

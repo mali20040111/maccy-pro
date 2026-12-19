@@ -99,6 +99,17 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     }
   }
 
+  /// Deduplication replaces one row/model. Keep other selected rows, their
+  /// order, and footer focus rather than treating the replacement as a click.
+  func replaceHistoryReference(_ old: HistoryItemDecorator, with new: HistoryItemDecorator) {
+    if selection.items.contains(old) {
+      selection = Selection(items: selection.items.map { $0 == old ? new : $0 })
+    }
+    if leadHistoryItem == old { leadHistoryItem = new }
+    if scrollTarget == old.id { scrollTarget = new.id }
+    if hoverSelectionWhileKeyboardNavigating == old.id { hoverSelectionWhileKeyboardNavigating = new.id }
+  }
+
   func restoreSelectionAfterReload() {
     hoverSelectionWhileKeyboardNavigating = nil
     let fallback = history.firstUnpinnedItem ?? history.firstPinnedItem
