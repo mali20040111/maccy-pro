@@ -54,6 +54,13 @@ echo "==> Installing to ${APP_DST}..."
 rm -rf "${APP_DST}"
 ditto "${APP_SRC}" "${APP_DST}"
 
+LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+if [[ -x "${LSREG}" ]]; then
+  "${LSREG}" -u "${APP_SRC}" >/dev/null 2>&1 || true
+  "${LSREG}" -f "${APP_DST}" >/dev/null 2>&1 || true
+fi
+rm -rf "${APP_SRC}"
+
 echo "==> Launching Maccy..."
 open -a "${APP_DST}"
 echo "✅ Done! Maccy installed and launched."
