@@ -83,6 +83,11 @@ final class Fixture {
       try fm.createDirectory(at: macos, withIntermediateDirectories: true)
       try fm.createDirectory(at: resources, withIntermediateDirectories: true)
       try fm.copyItem(at: binary, to: macos.appendingPathComponent(exe))
+      let helpers = contents.appendingPathComponent("Helpers")
+      let nested = helpers.appendingPathComponent("InstallNestedHelper")
+      try fm.createDirectory(at: helpers, withIntermediateDirectories: false)
+      try fm.copyItem(at: binary, to: nested)
+      try InstallFS.run("/usr/bin/codesign", ["--force","--sign","-","--identifier",bundleID + ".nested",nested.path])
       try name.write(to: resources.appendingPathComponent("revision"), atomically: false, encoding: .utf8)
       let info = ["CFBundleIdentifier":bundleID,"CFBundlePackageType":"APPL","CFBundleExecutable":exe,
                   "CFBundleVersion":name == "old" ? "1" : "2","CFBundleName":name]
@@ -111,6 +116,14 @@ final class Fixture {
       f.copyOverride = { src, stage in try copy(src, stage); try "bad".write(to: stage.appendingPathComponent("Contents/Resources/revision"), atomically: false, encoding: .utf8) }
       try assertFailure("codesign", f.run)
       try require(try version(f.dst) == "old" && f.running && exists(f.src) && f.events == ["copy"], "invalid stage published")
+    }
+    try test("staged bundle with damaged nested signed helper is rejected before process stop") { f in
+      f.copyOverride = { src, stage in
+        try copy(src, stage)
+        try Data("bad".utf8).write(to: stage.appendingPathComponent("Contents/Helpers/InstallNestedHelper"))
+      }
+      try assertFailure("codesign", f.run)
+      try require(try version(f.dst) == "old" && f.running && exists(f.src) && f.events == ["copy"], "damaged helper published")
     }
     try test("successful upgrade verifies both signatures and launch before own cleanup") { f in
       f.copyOverride = { src, stage in try copy(src, stage); try "keep".write(to: stage.deletingLastPathComponent().appendingPathComponent("late-note"), atomically: false, encoding: .utf8) }

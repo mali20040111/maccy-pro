@@ -4,7 +4,19 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DERIVED_DATA="${REPO_ROOT}/.build/DerivedData"
 APP_SRC="${DERIVED_DATA}/Build/Products/Release/Maccy.app"
-APP_DST="/Applications/Maccy.app"
+# Never build over, log into, or deep-sign a redirected output. Recheck the
+# product after Xcode returns: it may not have existed during the first check.
+verify_build_path() {
+  local path
+  for path in "${REPO_ROOT}/.build" "${REPO_ROOT}/.build/last-build.log" "${DERIVED_DATA}" \
+    "${DERIVED_DATA}/Build" "${DERIVED_DATA}/Build/Products" "${DERIVED_DATA}/Build/Products/Release" "${APP_SRC}"; do
+    if [[ -L "${path}" ]]; then
+      printf 'Refusing build output through symbolic link: %s\n' "${path}" >&2
+      return 1
+    fi
+  done
+}
+verify_build_path
 
 # Auto-detect persistent local cert if you created one in Keychain Access ("Maccy Local Dev"),
 # otherwise fall back to ad-hoc signing ("-").
@@ -35,6 +47,7 @@ if ! xcodebuild \
   exit 1
 fi
 echo "✅ BUILD SUCCEEDED"
+verify_build_path
 
 if [[ ! -d "${APP_SRC}" ]]; then
   echo "ERROR: Built app not found at ${APP_SRC}" >&2

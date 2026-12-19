@@ -84,9 +84,11 @@ struct MaccyInstallTransaction {
     guard lstat(bin.path, &status) == 0, status.st_mode & S_IFMT == S_IFREG, access(bin.path, X_OK) == 0 else {
       throw InstallError("Bundle does not contain its expected regular executable: \(app.path)")
     }
-    try InstallFS.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", "-R=identifier \"\(identifier)\"", app.path])
+    try InstallFS.run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
     let signature = try InstallFS.run("/usr/bin/codesign", ["-dvvv", app.path])
-    guard let hashLine = signature.split(separator: "\n").first(where: { $0.hasPrefix("CDHash=") }) else {
+    let lines = signature.split(separator: "\n")
+    guard lines.contains(Substring("Identifier=\(identifier)")) else { throw InstallError("Unexpected signed code identifier: \(app.path)") }
+    guard let hashLine = lines.first(where: { $0.hasPrefix("CDHash=") }) else {
       throw InstallError("Missing signed code hash: \(app.path)")
     }
     return .init(file: file, cdhash: String(hashLine.dropFirst("CDHash=".count)))
