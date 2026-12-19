@@ -21,8 +21,13 @@ class AppState: Sendable {
     case all
   }
 
+  struct EditingSession: Identifiable, Equatable {
+    let id = UUID()
+  }
+
   var isPreviewVisible = Defaults[.openPreviewAutomatically]
   var editingItem: HistoryItemDecorator?
+  var editingSession: EditingSession?
   var isEditingItem: Bool { editingItem != nil }
   var isContextMenuOpen: Bool = false
   var pendingClearConfirmation: ClearConfirmationMode?
@@ -34,11 +39,19 @@ class AppState: Sendable {
   @MainActor
   func beginEditing(_ item: HistoryItemDecorator) {
     editingItem = item
+    editingSession = EditingSession()
+  }
+
+  @MainActor
+  func replaceEditingItem(with item: HistoryItemDecorator) {
+    guard editingItem != nil else { return }
+    editingItem = item
   }
 
   @MainActor
   func finishEditing() {
     editingItem = nil
+    editingSession = nil
   }
 
   @MainActor

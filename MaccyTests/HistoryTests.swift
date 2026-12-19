@@ -601,22 +601,28 @@ extension SharedStateTests {
       try assertStorageCounts(items: 1, contents: 1)
     }
 
-    @Test("Evicting, replacing, or clearing the pending row cannot publish it after staging begins",
+    @Test("Evicting, modifying, or clearing the pending row cannot publish it after staging begins",
           arguments: ["evict", "replace", "clear"])
     func removePendingRowDuringStaging(action: String) async throws {
       let board = Clipboard.shared.pasteboard
       try #require(AppDelegate.isTesting && History.isRunningUnitTests && board.name != .general)
       Defaults[.size] = 2
-      let pending = history.add(historyItem("pending"))
-      let staged = history.add(historyItem("staged"))
+      let pending = history.add(historyItem("pending"), changeCount: 801)
+      let staged = history.add(historyItem("staged"), changeCount: 802)
       history.startPasteStack(items: [staged, pending], flags: [])
       defer { history.interruptPasteStack() }
       history.handlePasteStack()
       try #require(history.pasteStack?.isStagingNext == true)
       let before = board.changeCount
       switch action {
-      case "evict": history.add(historyItem("third"))
-      case "replace": history.add(historyItem("pending"))
+      case "evict": history.add(historyItem("third"), changeCount: 803)
+      case "replace":
+        let modified = HistoryItem(contents: [
+          HistoryItemContent(type: NSPasteboard.PasteboardType.string.rawValue, value: Data("mutated".utf8)),
+          HistoryItemContent(type: NSPasteboard.PasteboardType.modified.rawValue, value: Data("801".utf8))
+        ])
+        modified.title = "mutated"
+        history.add(modified, changeCount: 803)
       default: try history.clearAll()
       }
       let after = board.changeCount

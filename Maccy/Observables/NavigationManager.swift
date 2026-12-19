@@ -110,6 +110,39 @@ class NavigationManager { // swiftlint:disable:this type_body_length
     if hoverSelectionWhileKeyboardNavigating == old.id { hoverSelectionWhileKeyboardNavigating = new.id }
   }
 
+  /// Drop any selected or hovered rows that are no longer visible under the
+  /// active filter/search so destructive actions never touch hidden items.
+  func pruneHiddenSelection() {
+    let visibleIDs = Set(history.items.map(\.id))
+    if let hover = hoverSelectionWhileKeyboardNavigating, !visibleIDs.contains(hover) {
+      hoverSelectionWhileKeyboardNavigating = nil
+    }
+    if let target = scrollTarget, !visibleIDs.contains(target) {
+      scrollTarget = nil
+    }
+
+    let visibleSelection = selection.items.filter { visibleIDs.contains($0.id) }
+    let selectionChanged = visibleSelection.count != selection.count
+    let leadHidden = leadHistoryItem.map { !visibleIDs.contains($0.id) } ?? false
+    guard selectionChanged || leadHidden else { return }
+
+    if !visibleSelection.isEmpty {
+      selection = Selection(items: visibleSelection)
+      if leadHidden {
+        leadHistoryItem = visibleSelection.last
+        scrollTarget = leadSelection
+      }
+      return
+    }
+
+    isManualMultiSelect = false
+    if footer.selectedItem != nil && leadHistoryItem == nil {
+      selection = Selection()
+    } else {
+      select(item: history.firstUnpinnedItem ?? history.firstPinnedItem)
+    }
+  }
+
   func restoreSelectionAfterReload() {
     hoverSelectionWhileKeyboardNavigating = nil
     let fallback = history.firstUnpinnedItem ?? history.firstPinnedItem

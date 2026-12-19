@@ -130,6 +130,29 @@ struct MaccyInstallTransaction {
     try FileManager.default.removeItem(at: retiring)
   }
 
+  private func cleanupOwnedSource(_ sourceID: InstallFS.BundleID, reRegisterDestination: Bool) {
+    do {
+      try verify(source, sourceID)
+      hooks.unregister(source)
+      try removeOwned(source, as: sourceID)
+    } catch { notice("Warning: retained build: \(error)") }
+    if reRegisterDestination { hooks.register(destination) }
+  }
+
+  private func cleanupStagedCandidate(_ staged: URL, expectedFile: InstallFS.FileID?) {
+    do {
+      guard let current = try InstallFS.directoryID(staged) else { return }
+      if let expectedFile, current != expectedFile {
+        notice("Warning: retained altered staging at \(staged.path)")
+        return
+      }
+      hooks.unregister(staged)
+      try FileManager.default.removeItem(at: staged)
+    } catch {
+      notice("Warning: retained staging: \(error)")
+    }
+  }
+
   func install() throws {
     let parent = destination.deletingLastPathComponent()
     let canonical = source.resolvingSymlinksInPath().standardizedFileURL.path
@@ -141,13 +164,22 @@ struct MaccyInstallTransaction {
     let fd = open(parent.path, O_RDONLY | O_DIRECTORY | O_CLOEXEC)
     guard fd >= 0 else { throw InstallError("Cannot open installation directory") }; defer { _ = close(fd) }
     guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw InstallError("Another install is active; retry later") }
-    let old = try InstallFS.directoryID(destination) != nil ? inspect(destination) : nil
+    let old: InstallFS.BundleID?
+    do {
+      old = try InstallFS.directoryID(destination) != nil ? inspect(destination) : nil
+    } catch {
+      cleanupOwnedSource(sourceID, reRegisterDestination: false)
+      throw error
+    }
     let dir = try InstallFS.privateDir(in: parent)
     let staged = dir.appendingPathComponent("Maccy.app")
     defer { _ = rmdir(dir.path) } // empty only; no sibling cleanup
+    var stagedFile: InstallFS.FileID?
+    var recoveryIncomplete = false
     do {
       try hooks.copy(source, staged)
       let new = try inspect(staged)
+      stagedFile = new.file
       guard new.cdhash == sourceID.cdhash else { throw InstallError("Staged contents differ from the signed build") }
       try verify(source, sourceID)
       if let old { try verify(destination, old); try checkSigningContinuity(old: destination, new: staged) }
@@ -189,24 +221,26 @@ struct MaccyInstallTransaction {
             if wasRunning, try !hooks.running(destination) { try hooks.launchAndVerify(destination) }
           }
         } catch let recovery {
+          recoveryIncomplete = true
           throw InstallError("Install failed: \(failure). Automatic recovery incomplete: \(recovery). Inspect \(destination.path) and \(dir.path); no backup cleanup was attempted.")
         }
         throw InstallError("Install failed: \(failure). \(old == nil ? "No prior installation was removed." : "Prior installation preserved.")")
       }
-      // No cleanup on the failure paths. Register the final copy after any
-      // duplicate build registration was removed; cleanup failure is nonfatal.
+      // Register the final copy after any duplicate build registration was removed;
+      // cleanup failure is nonfatal.
       if let old {
         do { try removeOwned(staged, as: old) } catch { notice("Warning: retained backup: \(error)") }
       }
-      do {
-        try verify(source, sourceID)
-        hooks.unregister(source)
-        try removeOwned(source, as: sourceID)
-      } catch { notice("Warning: retained build: \(error)") }
-      hooks.register(destination)
+      cleanupOwnedSource(sourceID, reRegisterDestination: true)
       notice("Installed and verified \(destination.path)")
     } catch {
-      notice("Failed install: built source is retained at \(source.path). Staging (if nonempty): \(dir.path).")
+      if recoveryIncomplete {
+        notice("Failed install: built source is retained at \(source.path). Staging (if nonempty): \(dir.path).")
+      } else {
+        cleanupStagedCandidate(staged, expectedFile: stagedFile)
+        let destinationIntact = old.map { (try? verify(destination, $0)) != nil } ?? false
+        cleanupOwnedSource(sourceID, reRegisterDestination: destinationIntact)
+      }
       throw error
     }
   }

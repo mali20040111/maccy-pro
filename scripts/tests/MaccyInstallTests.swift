@@ -120,25 +120,27 @@ final class Fixture {
       try assertFailure("Automatic recovery incomplete", f.run)
       try require(try replacement != nil && InstallFS.directoryID(f.dst) == replacement && version(f.staging!) == "old" && exists(f.src), "foreign app displaced or original backup lost")
     }
-    try test("copy failure leaves previous signed app and its running state untouched") { f in
+    try test("copy failure leaves previous signed app and its running state untouched and cleans verified build") { f in
       let id = try InstallFS.directoryID(f.dst)
       f.copyOverride = { _,_ in throw FixtureError("injected copy failure") }
       try assertFailure("injected copy failure", f.run)
-      try require(try InstallFS.directoryID(f.dst) == id && version(f.dst) == "old" && f.running && exists(f.src), "old lost")
-      try require(f.events == ["copy"], "stopped old prematurely")
+      try require(try InstallFS.directoryID(f.dst) == id && version(f.dst) == "old" && f.running && !exists(f.src) && !exists(f.staging!), "old lost or duplicate build left")
+      try require(f.events == ["copy","unregister-source","register"], "stopped old prematurely or skipped cleanup")
     }
-    try test("tampered staging is rejected before process stop") { f in
+    try test("tampered staging is rejected before process stop and leaves no duplicate app") { f in
       f.copyOverride = { src, stage in try copy(src, stage); try "bad".write(to: stage.appendingPathComponent("Contents/Resources/revision"), atomically: false, encoding: .utf8) }
       try assertFailure("codesign", f.run)
-      try require(try version(f.dst) == "old" && f.running && exists(f.src) && f.events == ["copy"], "invalid stage published")
+      try require(try version(f.dst) == "old" && f.running && !exists(f.src) && !exists(f.staging!) && !exists(f.staging!.deletingLastPathComponent()), "invalid stage published or duplicates left")
+      try require(f.events == ["copy","unregister-other","unregister-source","register"], "unexpected lifecycle")
     }
-    try test("staged bundle with damaged nested signed helper is rejected before process stop") { f in
+    try test("staged bundle with damaged nested signed helper is rejected before process stop and cleaned") { f in
       f.copyOverride = { src, stage in
         try copy(src, stage)
         try Data("bad".utf8).write(to: stage.appendingPathComponent("Contents/Helpers/InstallNestedHelper"))
       }
       try assertFailure("codesign", f.run)
-      try require(try version(f.dst) == "old" && f.running && exists(f.src) && f.events == ["copy"], "damaged helper published")
+      try require(try version(f.dst) == "old" && f.running && !exists(f.src) && !exists(f.staging!) && !exists(f.staging!.deletingLastPathComponent()), "damaged helper published or duplicates left")
+      try require(f.events == ["copy","unregister-other","unregister-source","register"], "unexpected lifecycle")
     }
     try test("successful upgrade verifies both signatures and launch before own cleanup") { f in
       f.copyOverride = { src, stage in try copy(src, stage); try "keep".write(to: stage.deletingLastPathComponent().appendingPathComponent("late-note"), atomically: false, encoding: .utf8) }
@@ -153,21 +155,21 @@ final class Fixture {
       try require(f.events == ["copy","stop","register","launch:new","unregister-source","register"], "wrong application lifecycle")
     }
     for previouslyRunning in [true,false] {
-      try test("late launch verification failure restores exact original and original running state \(previouslyRunning)", running: previouslyRunning) { f in
+      try test("late launch verification failure restores exact original, running state \(previouslyRunning), and cleans duplicate bundles", running: previouslyRunning) { f in
         let id = try InstallFS.directoryID(f.dst)
         f.beforeLaunch = { _,rev in if rev == "new" { throw FixtureError("launch health check failed") } }
         try assertFailure("Prior installation preserved", f.run)
-        try require(try InstallFS.directoryID(f.dst) == id && version(f.dst) == "old" && exists(f.src), "old identity lost")
+        try require(try InstallFS.directoryID(f.dst) == id && version(f.dst) == "old" && !exists(f.src), "old identity lost or build left")
         try require(f.running == previouslyRunning && f.events.contains("launch:old") == previouslyRunning, "running state not restored")
-        try require(try version(f.staging!) == "new" && !f.events.contains("unregister-source"), "failed build lost")
+        try require(!exists(f.staging!) && !exists(f.staging!.deletingLastPathComponent()) && f.events.contains("unregister-source"), "failed staging or build left behind")
       }
     }
     try test("first installation success", occupied: false, running: false) { f in
       try f.run(); try require(try version(f.dst) == "new" && !exists(f.src) && f.running && !f.events.contains("stop"), "initial install failed")
     }
-    try test("first installation launch failure leaves no installed app", occupied: false, running: false) { f in
+    try test("first installation launch failure leaves no installed or duplicate app", occupied: false, running: false) { f in
       f.beforeLaunch = { _,_ in throw FixtureError("bad boot") }; try assertFailure("No prior installation",f.run)
-      try require(!exists(f.dst) && exists(f.src) && !f.running && exists(f.staging!), "bad first install left in place")
+      try require(!exists(f.dst) && !exists(f.src) && !f.running && !exists(f.staging!) && !exists(f.staging!.deletingLastPathComponent()), "bad first install or duplicate left in place")
     }
     try test("app at installed path replaced by user during staging is not displaced") { f in
       f.copyOverride = { src, stage in
@@ -176,7 +178,7 @@ final class Fixture {
         try copy(new, f.dst)
       }
       try assertFailure("Bundle changed", f.run)
-      try require(try version(f.dst) == "new" && exists(f.src) && !f.events.contains("stop"), "changed path clobbered")
+      try require(try version(f.dst) == "new" && !exists(f.src) && !exists(f.staging!) && !f.events.contains("stop"), "changed path clobbered or duplicate left")
     }
     try test("foreign installation at failure time is never overwritten by rollback") { f in
       f.beforeLaunch = { dest,_ in
@@ -187,21 +189,32 @@ final class Fixture {
       try assertFailure("Automatic recovery incomplete",f.run)
       try require(try version(f.dst) == "new" && version(f.staging!) == "old" && exists(f.src), "displaced foreign app or destroyed only backup")
     }
-    try test("candidate contents damaged on start restore original without deleting evidence") { f in
+    try test("candidate contents damaged on start restore original and clean failed candidate") { f in
       f.beforeLaunch = { dest,rev in
         if rev == "new" { try "damaged".write(to: dest.appendingPathComponent("Contents/Resources/revision"), atomically: false, encoding: .utf8) }
       }
       try assertFailure("Prior installation preserved", f.run)
-      try require(try version(f.dst) == "old" && version(f.staging!) == "damaged" && f.running, "damaged candidate or old app lost")
+      try require(try version(f.dst) == "old" && !exists(f.staging!) && !exists(f.src) && f.running, "old app lost or failed candidate left")
     }
     try test("rollback relaunch failure still keeps valid old installation and both candidates") { f in
       f.beforeLaunch = { _,_ in throw FixtureError("launch blocked") }
       try assertFailure("Automatic recovery incomplete",f.run)
       try require(try version(f.dst) == "old" && exists(f.src) && version(f.staging!) == "new", "broken rollback removed files")
     }
-    try test("stop failure does not replace the original") { f in
+    try test("stop failure does not replace the original and cleans owned candidate") { f in
       f.failStop = true; try assertFailure("stop refused",f.run)
-      try require(try version(f.dst) == "old" && exists(f.src) && f.running, "stop failure replaced original")
+      try require(try version(f.dst) == "old" && !exists(f.src) && !exists(f.staging!) && f.running, "stop failure replaced original or left duplicates")
+    }
+    try test("replacement build generated before clean rollback is not deleted") { f in
+      f.beforeLaunch = { _,rev in
+        if rev == "new" {
+          try InstallFS.move(f.src, f.root.appendingPathComponent("published.app"))
+          try copy(old, f.src)
+          throw FixtureError("launch failed")
+        }
+      }
+      try assertFailure("Prior installation preserved", f.run)
+      try require(try version(f.dst) == "old" && version(f.src) == "old" && !exists(f.staging!) && !f.events.contains("unregister-source"), "unrelated build cleaned during rollback")
     }
     try test("replacement build generated during launch not deleted") { f in
       f.beforeLaunch = { _,_ in try InstallFS.move(f.src,f.root.appendingPathComponent("published.app")); try copy(old,f.src) }
@@ -214,7 +227,7 @@ final class Fixture {
     try test("symlink destination never followed", occupied: false, running:false) { f in
       try fm.createSymbolicLink(at: f.dst, withDestinationURL: old)
       try assertFailure("Not a plain directory",f.run)
-      try require(try version(old) == "old" && exists(f.src) && f.events.isEmpty, "symlink changed")
+      try require(try version(old) == "old" && !exists(f.src) && f.events == ["unregister-source"], "symlink changed or build left")
     }
     try test("parallel install refused before the second can stage") { f in
       f.beforeCopy = {

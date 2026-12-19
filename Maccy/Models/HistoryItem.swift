@@ -101,14 +101,15 @@ class HistoryItem {
     return true
   }
 
-  // A legacy/native PNG may have matched byte-for-byte before the incoming copy was
-  // discarded. Preserve only provenance proven by an actual conversion to those exact bytes.
+  // A legacy/native PNG or one converted from a different TIFF may have matched
+  // byte-for-byte before the incoming copy was discarded. Preserve every distinct
+  // source TIFF proven by an actual conversion to those exact bytes.
   func retainConvertedTIFFSources(from incoming: HistoryItem) {
     for content in incoming.contents where content.convertedTIFFSource != nil {
       if let existing = contents.first(where: {
-        $0.type == NSPasteboard.PasteboardType.png.rawValue && $0.convertedTIFFSource == nil && $0.matches(content)
+        $0.type == NSPasteboard.PasteboardType.png.rawValue && $0.matches(content)
       }) {
-        existing.convertedTIFFSource = content.convertedTIFFSource
+        existing.mergeConvertedTIFFSources(from: content.convertedTIFFSource)
       }
     }
   }

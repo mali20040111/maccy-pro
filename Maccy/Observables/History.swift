@@ -197,6 +197,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     limitHistorySize(to: Defaults[.size])
 
     updateShortcuts()
+    if let editing = AppState.shared.editingItem {
+      if let refreshed = firstStoredItem(where: { $0.item.persistentModelID == editing.item.persistentModelID }) {
+        AppState.shared.replaceEditingItem(with: refreshed)
+      } else {
+        AppState.shared.finishEditing()
+      }
+    }
     AppState.shared.navigator.restoreSelectionAfterReload()
   }
 
@@ -210,7 +217,9 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let excessIDs = Set(excess.map(\.id))
     let excessItems = Set(excess.map(\.item.persistentModelID))
     invalidatePendingPastes(removing: excessItems)
-    let navigator = AppState.shared.navigator
+    let state = AppState.shared
+    let navigator = state.navigator
+    let removedEditing = state.editingItem.map { excessItems.contains($0.item.persistentModelID) } ?? false
     let kept = navigator.selection.items.filter { !excessItems.contains($0.item.persistentModelID) }
     let prunedSelection = kept.count != navigator.selection.count
     let removedLead = navigator.leadHistoryItem.map { excessItems.contains($0.item.persistentModelID) } ?? false
@@ -225,6 +234,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     try? Storage.shared.context.save()
 
     filteredUnpinnedItems.removeAll { excessIDs.contains($0.id) }
+    if removedEditing { state.finishEditing() }
     updateUnpinnedShortcuts()
     if removedLead {
       navigator.select(item: kept.last ?? firstUnpinnedItem ?? firstPinnedItem)
@@ -252,9 +262,24 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
 
     var replacedDecorator: HistoryItemDecorator?
+    var replacedEditing = false
+    var replacedPasteStack: (stack: PasteStack, indices: [Int])?
     if let existingHistoryItem = findSimilarItem(item) {
-      invalidatePendingPastes(removing: [existingHistoryItem.persistentModelID])
-      if isModified(item) == nil, item.fileURLContents.isEmpty {
+      let existingID = existingHistoryItem.persistentModelID
+      let modifiedReplacement = isModified(item) != nil
+      if modifiedReplacement {
+        invalidatePendingPastes(removing: [existingID])
+      } else {
+        if !sequentialPasteIDs.isDisjoint(with: [existingID]) { cancelSequentialPaste() }
+        if let stack = pasteStack {
+          let indices = stack.items.indices.filter { stack.items[$0].item.persistentModelID == existingID }
+          if !indices.isEmpty {
+            replacedPasteStack = (stack, indices)
+          }
+        }
+      }
+      replacedEditing = AppState.shared.editingItem?.item.persistentModelID == existingID
+      if !modifiedReplacement, item.fileURLContents.isEmpty {
         transferContents(from: existingHistoryItem, to: item)
       }
       item.firstCopiedAt = existingHistoryItem.firstCopiedAt
@@ -296,6 +321,14 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       insertUnpinned(itemDecorator)
     }
 
+    if let (stack, indices) = replacedPasteStack, pasteStack === stack {
+      for index in indices where index < stack.items.count {
+        stack.items[index] = itemDecorator
+      }
+    }
+    if replacedEditing {
+      AppState.shared.replaceEditingItem(with: itemDecorator)
+    }
     if let replacedDecorator {
       AppState.shared.navigator.replaceHistoryReference(replacedDecorator, with: itemDecorator)
     }
@@ -307,6 +340,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       updateUnpinnedShortcuts()
     } else {
       updateSearchResults()
+      AppState.shared.navigator.pruneHiddenSelection()
     }
     if AppState.shared.navigator.leadHistoryItem == nil,
        AppState.shared.footer.selectedItem == nil,
@@ -749,13 +783,13 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     Task {
       // Wait briefly so the target app finishes reading the just-pasted item before loading the next.
       try? await Task.sleep(for: .milliseconds(120))
-      guard pasteStack === stack, stack.items.first === item else { return }
+      guard pasteStack === stack, stack.isStagingNext, let nextItem = stack.items.first else { return }
       guard Clipboard.shared.pasteboard.changeCount == generation else {
         interruptPasteStack()
         return
       }
       stack.isStagingNext = false
-      Clipboard.shared.copy(item.item, removeFormatting: stack.removeFormatting, synchronizeFocus: false)
+      Clipboard.shared.copy(nextItem.item, removeFormatting: stack.removeFormatting, synchronizeFocus: false)
       stack.stagedGeneration = Clipboard.shared.changeCount
     }
   }
@@ -820,10 +854,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
   func refreshAfterEdit() {
     guard isFiltering else { return }
     updateSearchResults()
-    if let lead = AppState.shared.navigator.leadHistoryItem,
-       !items.contains(where: { $0.id == lead.id }) {
-      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
-    }
+    AppState.shared.navigator.pruneHiddenSelection()
   }
 
   @MainActor
@@ -916,6 +947,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
     if isFiltering {
       updateSearchResults()
+      AppState.shared.navigator.pruneHiddenSelection()
     }
   }
 
