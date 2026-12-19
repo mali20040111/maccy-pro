@@ -31,6 +31,7 @@ final class Fixture {
   var beforeCopy: (() throws -> Void)?
   var copyOverride: ((URL, URL) throws -> Void)?
   var beforeLaunch: ((URL, String) throws -> Void)?
+  var beforeStop: ((URL) throws -> Void)?
   var failStop = false
   var running: Bool, events: [String] = [], notes: [String] = []
   var staging: URL?
@@ -54,6 +55,7 @@ final class Fixture {
       if let mock = self.copyOverride { try mock(src, staged) } else { try copy(src, staged) }
     }, running: { _ in self.running }, stop: { u in
       self.events.append("stop")
+      try self.beforeStop?(u)
       if self.failStop { throw FixtureError("stop refused") }
       self.running = false
     }, launchAndVerify: { u in
@@ -104,6 +106,19 @@ final class Fixture {
         try body(f); try require(try String(contentsOf: f.unrelated, encoding: .utf8) == "do not delete", "unexpected sibling cleanup")
       } catch { throw FixtureError("\(name): \(error)") }
       count += 1; print("PASS \(name)")
+    }
+    try test("replacement during candidate stop is not displaced by rollback") { f in
+      let saved = f.root.appendingPathComponent("preserved-candidate.app")
+      var replacement: InstallFS.FileID?
+      f.beforeLaunch = { _,revision in if revision == "new" { throw FixtureError("launch failed") } }
+      f.beforeStop = { target in
+        guard try version(target) == "new" else { return }
+        try InstallFS.move(target, saved)
+        try copy(old, target)
+        replacement = try InstallFS.directoryID(target)
+      }
+      try assertFailure("Automatic recovery incomplete", f.run)
+      try require(try replacement != nil && InstallFS.directoryID(f.dst) == replacement && version(f.staging!) == "old" && exists(f.src), "foreign app displaced or original backup lost")
     }
     try test("copy failure leaves previous signed app and its running state untouched") { f in
       let id = try InstallFS.directoryID(f.dst)

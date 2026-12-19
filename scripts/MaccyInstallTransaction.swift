@@ -107,6 +107,14 @@ struct MaccyInstallTransaction {
     guard try inspect(url) == identity else { throw InstallError("Bundle changed during installation: \(url.path)") }
   }
 
+  // Verify the directory entries again after any blocking process or codesign
+  // checks. renamex_np has no inode compare-and-swap against unrelated movers.
+  private func requireEntries(_ first: URL, _ firstID: InstallFS.FileID?, _ second: URL, _ secondID: InstallFS.FileID?) throws {
+    guard try InstallFS.directoryID(first) == firstID, try InstallFS.directoryID(second) == secondID else {
+      throw InstallError("Install or staging directory entry changed before exchange")
+    }
+  }
+
   // A differently built source or unexpected file in the private directory
   // belongs to someone else. Avoid recursive deletion of any enclosing folder.
   private func removeOwned(_ app: URL, as expected: InstallFS.BundleID) throws {
@@ -152,6 +160,7 @@ struct MaccyInstallTransaction {
         guard try !hooks.running(destination) else { throw InstallError("Installed app is still running") }
         if let old { try verify(destination, old) }
         try verify(staged, new)
+        try requireEntries(staged, new.file, destination, old?.file)
         try InstallFS.move(staged, destination, swap: old != nil)
         exchanged = true
         try verify(destination, new)
@@ -170,6 +179,8 @@ struct MaccyInstallTransaction {
             if try hooks.running(destination) { try hooks.stop(destination) }
             guard try !hooks.running(destination) else { throw InstallError("Candidate still running") }
             if old == nil { hooks.unregister(destination) }
+            if let old { try verify(staged, old) }
+            try requireEntries(destination, new.file, staged, old?.file)
             try InstallFS.move(destination, staged, swap: old != nil)
           }
           if let old {
