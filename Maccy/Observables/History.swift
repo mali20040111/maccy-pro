@@ -210,6 +210,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     let excessIDs = Set(excess.map(\.id))
     let excessItems = Set(excess.map(\.item.persistentModelID))
     invalidatePendingPastes(removing: excessItems)
+    let navigator = AppState.shared.navigator
+    let kept = navigator.selection.items.filter { !excessItems.contains($0.item.persistentModelID) }
+    let prunedSelection = kept.count != navigator.selection.count
+    let removedLead = navigator.leadHistoryItem.map { excessItems.contains($0.item.persistentModelID) } ?? false
+    // Snapshot every reference while its model still has a valid persistence ID.
+    sessionLog.remove { excessItems.contains($0.persistentModelID) }
 
     for item in excess {
       cleanup(item)
@@ -219,10 +225,12 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     try? Storage.shared.context.save()
 
     filteredUnpinnedItems.removeAll { excessIDs.contains($0.id) }
-    sessionLog.remove { excessItems.contains($0.persistentModelID) }
     updateUnpinnedShortcuts()
-    if let lead = AppState.shared.navigator.leadHistoryItem, excessIDs.contains(lead.id) {
-      AppState.shared.navigator.select(item: firstUnpinnedItem ?? firstPinnedItem)
+    if removedLead {
+      navigator.select(item: kept.last ?? firstUnpinnedItem ?? firstPinnedItem)
+    }
+    if prunedSelection && (!kept.isEmpty || !removedLead) {
+      navigator.selection = Selection(items: kept)
     }
   }
 

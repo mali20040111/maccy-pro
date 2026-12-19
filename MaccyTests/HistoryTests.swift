@@ -646,6 +646,25 @@ extension SharedStateTests {
       #expect(board.string(forType: .string) == "queued B")
     }
 
+    @Test("Capacity eviction prunes only the removed row from a multi-selection",
+          arguments: [false, true])
+    func evictionPreservesSelection(evictLead: Bool) throws {
+      Defaults[.size] = 3
+      let oldest = history.add(historyItem("oldest"))
+      let keepFirst = history.add(historyItem("still selected 1"))
+      let keepSecond = history.add(historyItem("still selected 2"))
+      let nav = AppState.shared.navigator
+      nav.select(item: evictLead ? keepFirst : oldest)
+      nav.addToSelection(item: evictLead ? keepSecond : keepFirst)
+      nav.addToSelection(item: evictLead ? oldest : keepSecond)
+      let incoming = history.add(historyItem("incoming"))
+      #expect(nav.selection.items == [keepFirst, keepSecond])
+      #expect(nav.leadHistoryItem == keepSecond)
+      AppState.shared.deleteSelection()
+      #expect(history.items.toArray() == [incoming])
+      try assertStorageCounts(items: 1, contents: 1)
+    }
+
     @Test("Cleaning up orphaned contents")
     func cleaningUpOrphanedContents() throws {
       let live = history.add(historyItem("live"))
