@@ -142,6 +142,107 @@ extension SharedStateTests {
       #expect(command == [true, true, true, false])
     }
 
+    @Test("An independent history copy immediately dismisses the manual queue, including during handoff",
+          arguments: [false, true])
+    func independentHistoryCopy(viaSelection: Bool) async throws {
+      let history = AppState.shared.history
+      let board = Clipboard.shared.pasteboard
+      try #require(AppDelegate.isTesting && board.name != .general)
+      let saved = Defaults[.pasteByDefault]
+      defer {
+        Defaults[.pasteByDefault] = saved
+        history.interruptPasteStack()
+      }
+      Defaults[.pasteByDefault] = false
+      let queued = [make("queue-A"), make("queue-B")]
+      history.startPasteStack(items: queued, flags: [])
+      let stack = try #require(history.pasteStack)
+      history.handlePasteStack()
+      try #require(stack.isStagingNext)
+      let replacement = make("independent-C")
+      if viaSelection {
+        history.select(replacement, flags: [])
+      } else {
+        history.copyOnly(replacement)
+      }
+      // Assert before the next key, the polling loop, or the delayed 120 ms stage.
+      #expect(history.pasteStack == nil)
+      #expect(board.string(forType: .string) == "independent-C")
+      let generation = board.changeCount
+      try await Task.sleep(for: .milliseconds(220))
+      #expect(history.pasteStack == nil)
+      #expect(board.changeCount == generation)
+      #expect(board.string(forType: .string) == "independent-C")
+    }
+
+    @Test("Polling preserves only the staged publication, including when a newer copy is paused or concealed",
+          arguments: [false, true])
+    func pollUsesQueuePublication(concealed: Bool) throws {
+      let history = AppState.shared.history
+      let clipboard = Clipboard.shared
+      let board = clipboard.pasteboard
+      try #require(AppDelegate.isTesting && board.name != .general)
+      let saved = Defaults[.ignoreEvents], onlyNext = Defaults[.ignoreOnlyNextEvent]
+      defer {
+        Defaults[.ignoreEvents] = saved
+        Defaults[.ignoreOnlyNextEvent] = onlyNext
+        history.interruptPasteStack()
+      }
+      Defaults[.ignoreEvents] = !concealed
+      Defaults[.ignoreOnlyNextEvent] = false
+      history.startPasteStack(items: [make("queue-A"), make("queue-B")], flags: [])
+      let stack = try #require(history.pasteStack)
+      clipboard.checkForChangesInPasteboard()
+      #expect(history.pasteStack === stack)
+      #expect(board.string(forType: .string) == "queue-A")
+      let independent = NSPasteboardItem()
+      independent.setString("independent-C", forType: .string)
+      independent.setString("", forType: .fromMaccy)
+      if concealed { independent.setString("", forType: .concealed) }
+      let stored = history.totalCount
+      board.clearContents()
+      try #require(board.writeObjects([independent]))
+      let generation = board.changeCount
+      try #require(stack.stagedGeneration != generation)
+      clipboard.checkForChangesInPasteboard()
+      #expect(history.pasteStack == nil)
+      #expect(board.changeCount == generation)
+      #expect(board.string(forType: .string) == "independent-C")
+      #expect(history.totalCount == stored)
+    }
+
+    @Test("A previously captured generation finishing normalization cannot dismiss a newer manual queue")
+    func delayedIngestionKeepsNewQueue() async throws {
+      let clipboard = Clipboard.shared, history = AppState.shared.history
+      let board = clipboard.pasteboard
+      try #require(AppDelegate.isTesting && board.name != .general)
+      defer { history.interruptPasteStack() }
+
+      let tiff = try #require(NSImage(named: "NSInfo")?.tiffRepresentation)
+      let captured = ClipboardCapture(
+        flavors: [.init(type: NSPasteboard.PasteboardType.tiff.rawValue, data: tiff, sourceIndex: 0)],
+        generation: board.changeCount, application: nil, observedAt: .now, allowPNG: true
+      )
+      let ingestion = ClipboardIngestion()
+      var delivered: HistoryItemDecorator?
+      ingestion.submit(captured) { sample in
+        // The production onNewCopyWithGeneration callback adds this capture to history.
+        let contents = sample.flavors.map { HistoryItemContent(type: $0.type, value: $0.data) }
+        delivered = history.add(HistoryItem(contents: contents), changeCount: sample.generation)
+      }
+      let task = try #require(ingestion.encodingTask)
+      history.startPasteStack(items: [make("later-queue-A"), make("later-queue-B")], flags: [])
+      let stack = try #require(history.pasteStack)
+      let staged = board.changeCount
+      try #require(staged != captured.generation)
+      await task.value
+      let oldCapture = try #require(delivered)
+      defer { history.delete(oldCapture) }
+      #expect(history.pasteStack === stack)
+      #expect(board.changeCount == staged)
+      #expect(board.string(forType: .string) == "later-queue-A")
+    }
+
     @Test("Manual queue never advances over an external copy made before the paste key")
     func changedBeforeManualKey() {
       let history = AppState.shared.history

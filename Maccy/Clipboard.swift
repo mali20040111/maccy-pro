@@ -214,16 +214,17 @@ class Clipboard {
   @objc
   @MainActor
   func checkForChangesInPasteboard() { // swiftlint:disable:this cyclomatic_complexity
-    guard !isTerminating, pasteboard.changeCount != changeCount else {
-      return
-    }
+    guard !isTerminating else { return }
+    let generation = pasteboard.changeCount
+    guard generation != changeCount else { return }
+    changeCount = generation
 
-    changeCount = pasteboard.changeCount
-
-    if pasteboard.pasteboardItems?.contains(where: { $0.types.contains(.fromMaccy) }) != true {
-      // External copy occurred. Stop the current paste stack.
-      // Maybe queue it into the paste stack? Configurable behaviour?
-      AppState.shared.history.interruptPasteStack()
+    // Staging acknowledges its own generation synchronously. A later publication ends
+    // the queue even when the copy is ignored or carries an old .fromMaccy flavor.
+    // Decide here, not on asynchronous delivery of an older captured item.
+    let history = AppState.shared.history
+    if let stack = history.pasteStack, stack.stagedGeneration != generation {
+      history.interruptPasteStack()
     }
 
     if Defaults[.ignoreEvents] {
@@ -251,7 +252,6 @@ class Clipboard {
     // so it's better to merge all data into a single record.
     // - https://github.com/p0deje/Maccy/issues/78
     // - https://github.com/p0deje/Maccy/issues/472
-    let generation = changeCount
     let observedAt = Date.now
     var flavors = [ClipboardCapture.Flavor]()
     pasteboard.pasteboardItems?.enumerated().forEach({ index, item in
@@ -397,6 +397,10 @@ class Clipboard {
   // - Chrome Remote Desktop (https://github.com/p0deje/Maccy/issues/948)
   // - Netbeans (https://github.com/p0deje/Maccy/issues/879)
   private func sync() {
+    #if DEBUG
+    // Hosted unit tests with a private pasteboard must never change real application focus.
+    guard !History.isRunningUnitTests else { return }
+    #endif
     guard let app = sourceApp,
           app.bundleURL?.lastPathComponent == "Chrome Remote Desktop.app" ||
             app.localizedName?.contains("NetBeans") == true else {

@@ -331,10 +331,18 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
     }
   }
 
+  /// An independent copy takes over from both automatic paste and the visible manual queue.
+  /// Queue staging deliberately bypasses this action so its own publications keep the queue alive.
+  @MainActor
+  private func cancelPastesForIndependentCopy() {
+    cancelSequentialPaste()
+    interruptPasteStack()
+  }
+
   @MainActor
   func copyOnly(_ item: HistoryItemDecorator?) {
     guard let item else { return }
-    cancelSequentialPaste()
+    cancelPastesForIndependentCopy()
     AppState.shared.popup.close()
     Clipboard.shared.copy(item.item)
     Task {
@@ -355,7 +363,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
       copyOnly(selectedItems.first)
       return
     }
-    cancelSequentialPaste()
+    cancelPastesForIndependentCopy()
 
     let allTextOnly = selectedItems.allSatisfy { !$0.hasImage && !$0.hasFileURLs }
     if allTextOnly {
@@ -657,7 +665,7 @@ class History: ItemsContainer { // swiftlint:disable:this type_body_length
 
     switch action {
     case .copy:
-      cancelSequentialPaste()
+      cancelPastesForIndependentCopy()
       AppState.shared.popup.close()
       Clipboard.shared.copy(
         item.item,
